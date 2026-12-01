@@ -11,3 +11,18 @@ if (!Number.isFinite(configuredTimeout) || configuredTimeout <= 0) {
 }
 
 export const API_TIMEOUT_MS = configuredTimeout
+
+/**
+ * URL WebSocket chat: ưu tiên VITE_WS_URL; nếu không có thì suy ra từ API_BASE_URL
+ * (http→ws, https→wss; đường dẫn tương đối như "/api" dùng host hiện tại).
+ */
+export function resolveChatSocketUrl(apiBaseUrl = API_BASE_URL, location = globalThis.location) {
+  const configured = import.meta.env.VITE_WS_URL?.trim()
+  if (configured) return configured
+  const base = new URL(apiBaseUrl, location?.href || 'http://localhost/')
+  base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:'
+  base.pathname = `${base.pathname.replace(/\/+$/, '')}/ws/chat`
+  base.search = ''
+  base.hash = ''
+  return base.toString()
+}

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../admin/AdminIcon.vue'
 import { expertData } from '../../data/expertMockData'
 import { authStore } from '../../stores/authStore'
+import { useChatStore } from '../../stores/chatStore'
 
 defineProps({ title: { type: String, required: true } })
 const emit = defineEmits(['toggle-menu'])
@@ -12,7 +13,8 @@ const router = useRouter()
 const search = ref('')
 const notificationsOpen = ref(false)
 const breadcrumb = computed(() => route.meta.title || 'Tổng quan')
-const unreadCount = computed(() => expertData.conversations.reduce((total, item) => total + item.unread, 0))
+const chatStore = useChatStore()
+const unreadCount = computed(() => chatStore.unreadTotal)
 
 function submitSearch() {
   const query = search.value.trim()

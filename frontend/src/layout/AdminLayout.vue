@@ -3,6 +3,9 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import AdminHeader from '../components/admin/AdminHeader.vue'
 import AdminSidebar from '../components/admin/AdminSidebar.vue'
+import { useChatConnection } from '../composable/useChatConnection'
+
+useChatConnection()
 
 const route = useRoute()
 const mobileOpen = ref(false)

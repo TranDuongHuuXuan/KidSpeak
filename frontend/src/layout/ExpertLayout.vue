@@ -3,7 +3,9 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ExpertHeader from '../components/expert/ExpertHeader.vue'
 import ExpertSidebar from '../components/expert/ExpertSidebar.vue'
+import { useChatConnection } from '../composable/useChatConnection'
 
+useChatConnection()
 const route = useRoute()
 const mobileOpen = ref(false)
 const collapsed = ref(false)

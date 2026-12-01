@@ -4,6 +4,9 @@ import { useRoute } from 'vue-router'
 import AdminIcon from '../components/admin/AdminIcon.vue'
 import StudentHeader from '../components/student/StudentHeader.vue'
 import StudentSidebar from '../components/student/StudentSidebar.vue'
+import { useChatConnection } from '../composable/useChatConnection'
+
+useChatConnection()
 import { consumeFlashToast } from '../services/flashToast'
 import { toast } from '../composable/useToast'
 

@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminIcon from './AdminIcon.vue'
+import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import logo from '../../assets/logo_project.png'
 import { authStore } from '../../stores/authStore'
 import { adminLessonStore } from '../../stores/adminLessonStore'
@@ -26,6 +27,7 @@ function badgeFor(link) {
 
 const links = [
   { name: 'AdminDashboard', label: 'Tổng quan', icon: 'dashboard' },
+  { name: 'AdminSummary', label: 'Tổng hợp', icon: 'chart' },
   { name: 'AdminUsers', label: 'Người dùng', icon: 'users' },
   { name: 'AdminMessages', label: 'Tin nhắn', icon: 'message' },
   { name: 'AdminRoles', label: 'Phân quyền', icon: 'roles' },
@@ -71,6 +73,7 @@ async function logout() {
           class="min-w-[22px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[11px] font-bold leading-4 text-white"
           :title="`${badgeFor(link)} bài học chờ duyệt`"
         >{{ badgeFor(link) > 99 ? '99+' : badgeFor(link) }}</span>
+        <ChatUnreadBadge v-if="link.name === 'AdminMessages'" />
         <AdminIcon v-if="$route.name === link.name" name="arrow" :size="16" />
       </RouterLink>
     </nav>

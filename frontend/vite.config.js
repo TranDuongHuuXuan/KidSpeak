@@ -10,4 +10,9 @@ export default defineConfig({
       usePolling: true,
     },
   },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.js'],
+    restoreMocks: true,
+  },
 })
