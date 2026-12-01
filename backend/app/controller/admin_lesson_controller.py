@@ -59,8 +59,12 @@ def list_pending(
 
 @admin_lesson_router.get("/pending-count", response_model=DataResponse[dict])
 def pending_count(db: Session = Depends(get_db)):
-    """Số bài học đang chờ duyệt — dùng cho badge sidebar Admin."""
-    return DataResponse(data={"count": admin_lesson_service.count_pending(db)})
+    """Số bài học và bài có từ vựng đang chờ duyệt."""
+    return DataResponse(data={
+        "count": admin_lesson_service.count_pending(db),
+        "pending_vocabulary_lessons_count":
+            admin_lesson_service.count_lessons_with_pending_vocabularies(db),
+    })
 
 
 @admin_lesson_router.get("/{lesson_id}", response_model=DataResponse[LessonDetailResponse])
@@ -171,11 +175,18 @@ def approve_vocabulary(
     lesson_id: int,
     vocab_id: int,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    """Admin approves a single vocabulary word."""
+    """Admin approves a single vocabulary word.
+
+    Nếu bài học đã được duyệt (từ vựng thêm/sửa sau khi duyệt) và từ chưa có
+    audio → tạo audio nền để bài học có thể được kích hoạt lại.
+    """
     try:
         result = admin_lesson_service.approve_vocabulary(db, lesson_id, vocab_id)
+        if admin_lesson_service.needs_audio_after_vocab_approval(db, lesson_id, result):
+            background_tasks.add_task(_run_tts_background, lesson_id)
         return DataResponse(data=result, message="Đã phê duyệt từ vựng.")
     except Exception as error:
         raise _handle(error)

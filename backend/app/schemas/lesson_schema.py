@@ -38,6 +38,7 @@ class LessonResponse(BaseModel):
     approval_status: Optional[ApprovalStatus] = None
     rejection_reason: Optional[str] = None
     approved_at: Optional[datetime] = None
+    pending_vocabulary_count: int = 0
     created_at: datetime
     updated_at: datetime
 

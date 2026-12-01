@@ -4,6 +4,7 @@ import AdminBadge from '../../components/admin/AdminBadge.vue'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import AdminModal from '../../components/admin/AdminModal.vue'
 import AdminPageShell from '../../components/admin/AdminPageShell.vue'
+import AppPagination from '../../components/common/AppPagination.vue'
 import { adminLessonService } from '../../services/adminLessonService'
 import { toast } from '../../composable/useToast'
 import { adminLessonStore } from '../../stores/adminLessonStore'
@@ -11,7 +12,7 @@ import { adminLessonStore } from '../../stores/adminLessonStore'
 const lessons = ref([])
 const pagination = ref(null)
 const skip = ref(0)
-const limit = 20
+const limit = ref(20)
 const loading = ref(false)
 const errorMessage = ref('')
 const selectedLesson = ref(null)
@@ -41,6 +42,12 @@ function changeStatus(value) {
   loadLessons()
 }
 
+function changePage({ skip: nextSkip, limit: nextLimit }) {
+  skip.value = nextSkip
+  limit.value = nextLimit
+  loadLessons()
+}
+
 let emailTimer = null
 function onEmailInput() {
   clearTimeout(emailTimer)
@@ -57,10 +64,17 @@ async function loadLessons() {
   try {
     const response = await adminLessonService.listPending({
       skip: skip.value,
-      limit,
+      limit: limit.value,
       status: statusFilter.value,
       email: emailFilter.value,
     })
+    const total = response.pagination?.total ?? 0
+    // Trang hiện tại bị trống (vd: vừa duyệt bài cuối của trang) → lùi về trang cuối còn dữ liệu.
+    if (!response.data?.length && skip.value > 0 && total > 0) {
+      skip.value = Math.floor((total - 1) / limit.value) * limit.value
+      loading.value = false
+      return loadLessons()
+    }
     lessons.value = response.data || []
     pagination.value = response.pagination || null
   } catch (error) {
@@ -125,6 +139,7 @@ async function retryAudio() {
     toast.success('Đã yêu cầu tạo lại audio cho các từ bị lỗi.')
     const response = await adminLessonService.getDetail(selectedLesson.value.id)
     selectedLesson.value = response.data || selectedLesson.value
+    await adminLessonStore.refreshPendingCount()
   } catch (error) {
     toast.error(messageFrom(error))
   } finally {
@@ -173,6 +188,7 @@ async function approveVocabulary(vocab) {
     // Reload detail
     const response = await adminLessonService.getDetail(selectedLesson.value.id)
     selectedLesson.value = response.data || selectedLesson.value
+    await syncPendingVocabulary()
   } catch (error) {
     toast.error(messageFrom(error))
   }
@@ -196,11 +212,23 @@ async function confirmRejectVocab() {
     dialog.value = 'preview'
     const response = await adminLessonService.getDetail(selectedLesson.value.id)
     selectedLesson.value = response.data || selectedLesson.value
+    await syncPendingVocabulary()
   } catch (error) {
     toast.error(messageFrom(error))
   } finally {
     saving.value = false
   }
+}
+
+// Cập nhật badge + nhãn "Cần duyệt từ vựng" của dòng bài học sau khi duyệt/từ chối từ.
+async function syncPendingVocabulary() {
+  const detail = selectedLesson.value
+  if (detail) {
+    const remaining = (detail.vocabulary || []).filter((v) => v.approval_status === 'pending').length
+    const row = lessons.value.find((item) => item.id === detail.id)
+    if (row) row.pending_vocabulary_count = detail.approval_status === 'approved' ? remaining : 0
+  }
+  await adminLessonStore.refreshPendingCount()
 }
 
 onMounted(loadLessons)
@@ -232,7 +260,19 @@ onMounted(loadLessons)
           @click="changeStatus(tab.value)"
         >
           {{ tab.label }}
-          <span v-if="tab.value === 'pending' && adminLessonStore.pendingCount > 0" class="rounded-full bg-rose-500 px-1.5 text-[11px] text-white">{{ adminLessonStore.pendingCount }}</span>
+          <span
+            v-if="tab.value === 'pending' && adminLessonStore.pendingCount > 0"
+            class="rounded-full bg-rose-500 px-1.5 text-[11px] text-white"
+          >
+            {{ adminLessonStore.pendingCount }}
+          </span>
+          <span
+            v-if="tab.value === 'approved' && adminLessonStore.pendingVocabularyLessonCount > 0"
+            class="rounded-full bg-amber-500 px-1.5 text-[11px] text-white"
+            title="Số bài học đã duyệt có từ vựng mới/chỉnh sửa đang chờ duyệt"
+          >
+            {{ adminLessonStore.pendingVocabularyLessonCount }}
+          </span>
         </button>
       </div>
 
@@ -265,7 +305,12 @@ onMounted(loadLessons)
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="lesson in lessons" :key="lesson.id" class="hover:bg-slate-50/70">
+            <tr
+              v-for="lesson in lessons"
+              :key="lesson.id"
+              class="hover:bg-slate-50/70"
+              :class="{ 'bg-amber-50/50': lesson.pending_vocabulary_count > 0 }"
+            >
               <td class="px-5 py-4">
                 <div class="flex items-center gap-3">
                   <img v-if="lesson.image" :src="lesson.image" :alt="lesson.title" class="h-10 w-10 rounded-lg object-cover" />
@@ -273,6 +318,10 @@ onMounted(loadLessons)
                   <div class="max-w-[220px]">
                     <p class="truncate font-semibold text-slate-800">{{ lesson.title }}</p>
                     <p class="line-clamp-1 text-xs text-slate-400">{{ lesson.description || 'Chưa có mô tả.' }}</p>
+                    <span v-if="lesson.pending_vocabulary_count > 0" class="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800" title="Expert đã thêm hoặc chỉnh sửa từ vựng sau khi bài được duyệt">
+                      <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                      Cần duyệt từ vựng · {{ lesson.pending_vocabulary_count }}
+                    </span>
                   </div>
                 </div>
               </td>
@@ -308,13 +357,14 @@ onMounted(loadLessons)
         </table>
       </div>
 
-      <footer v-if="pagination && pagination.total_pages > 1" class="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-sm">
-        <span class="text-slate-500">Trang {{ pagination.current_page }} / {{ pagination.total_pages }}</span>
-        <div class="flex gap-2">
-          <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40" :disabled="!pagination.has_prev" @click="skip = Math.max(0, skip - limit); loadLessons()">Trước</button>
-          <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40" :disabled="!pagination.has_next" @click="skip += limit; loadLessons()">Sau</button>
-        </div>
-      </footer>
+      <AppPagination
+        :skip="skip"
+        :limit="limit"
+        :total="pagination?.total || 0"
+        :disabled="loading"
+        item-label="bài học"
+        @change="changePage"
+      />
     </div>
 
     <!-- Detail modal -->

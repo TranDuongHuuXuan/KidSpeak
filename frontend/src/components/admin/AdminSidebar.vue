@@ -19,7 +19,9 @@ onMounted(() => {
 onUnmounted(() => clearInterval(badgeTimer))
 
 function badgeFor(link) {
-  return link.name === 'AdminLessons' ? adminLessonStore.pendingCount : 0
+  return link.name === 'AdminLessons'
+    ? adminLessonStore.pendingCount + adminLessonStore.pendingVocabularyLessonCount
+    : 0
 }
 
 const links = [

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppPagination from '../../components/common/AppPagination.vue'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import AdminModal from '../../components/admin/AdminModal.vue'
 import { notifyExpert } from '../../services/expertService'
@@ -19,7 +20,7 @@ const lessonsLoading = ref(false)
 const vocabularies = ref([])
 const pagination = ref(null)
 const skip = ref(0)
-const limit = 50
+const limit = ref(20)
 const loading = ref(false)
 const errorMessage = ref('')
 const saving = ref(false)
@@ -128,12 +129,19 @@ async function loadVocabularies() {
   }
   loading.value = true
   errorMessage.value = ''
-  const params = { skip: skip.value, limit }
+  const params = { skip: skip.value, limit: limit.value }
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.audio_status) params.audio_status = filters.audio_status
   if (filters.approval_status) params.approval_status = filters.approval_status
   try {
     const res = await expertVocabularyService.list(lessonId.value, params)
+    const total = res.pagination?.total ?? 0
+    // Trang hiện tại bị trống (vd: vừa xóa từ cuối của trang) → lùi về trang cuối còn dữ liệu.
+    if (!res.data?.length && skip.value > 0 && total > 0) {
+      skip.value = Math.floor((total - 1) / limit.value) * limit.value
+      loading.value = false
+      return loadVocabularies()
+    }
     vocabularies.value = res.data || []
     pagination.value = res.pagination || null
   } catch (error) {
@@ -147,6 +155,12 @@ async function loadVocabularies() {
 async function loadPage() {
   skip.value = 0
   await Promise.all([loadLesson(), loadVocabularies()])
+}
+
+function changePage({ skip: nextSkip, limit: nextLimit }) {
+  skip.value = nextSkip
+  limit.value = nextLimit
+  loadVocabularies()
 }
 
 function applyFilters() {
@@ -258,7 +272,6 @@ async function deleteVocabulary(vocab) {
   try {
     await expertVocabularyService.remove(lessonId.value, vocab.id)
     notifyExpert('Đã xóa từ vựng.')
-    if (vocabularies.value.length === 1 && skip.value > 0) skip.value = Math.max(0, skip.value - limit)
     await loadVocabularies()
   } catch (error) {
     notifyExpert(messageFrom(error), 'error')
@@ -572,30 +585,14 @@ onBeforeUnmount(clearPreview)
       </div>
 
       <!-- Pagination -->
-      <footer
-        v-if="pagination && pagination.total_pages > 1"
-        class="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-sm"
-      >
-        <span class="text-slate-500">Trang {{ pagination.current_page }} / {{ pagination.total_pages }}</span>
-        <div class="flex gap-2">
-          <button
-            type="button"
-            class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40"
-            :disabled="!pagination.has_prev"
-            @click="skip = Math.max(0, skip - limit); loadVocabularies()"
-          >
-            Trước
-          </button>
-          <button
-            type="button"
-            class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40"
-            :disabled="!pagination.has_next"
-            @click="skip += limit; loadVocabularies()"
-          >
-            Sau
-          </button>
-        </div>
-      </footer>
+      <AppPagination
+        :skip="skip"
+        :limit="limit"
+        :total="pagination?.total || 0"
+        :disabled="loading"
+        item-label="từ vựng"
+        @change="changePage"
+      />
     </div>
     </template>
 

@@ -48,10 +48,19 @@ class AdminLessonService:
             db, skip, limit, status=status, email=email
         )
         data = [lesson_service._lesson_data(lesson) for lesson in lessons]
+        counts = self.repo.count_pending_vocabularies_by_lesson(
+            db, [lesson.id for lesson in lessons]
+        )
+
+        for item in data:
+            item["pending_vocabulary_count"] = counts.get(item["id"], 0)
         return data, self._pagination(skip, limit, total)
 
     def count_pending(self, db: Session) -> int:
         return self.repo.count_lessons_pending_approval(db)
+
+    def count_lessons_with_pending_vocabularies(self, db: Session) -> int:
+        return self.repo.count_lessons_with_pending_vocabularies(db)
 
     def get_detail(self, db: Session, lesson_id: int) -> dict:
         lesson = self.repo.get_lesson_with_vocab(db, lesson_id)
@@ -96,6 +105,13 @@ class AdminLessonService:
         lesson.rejection_reason = None
         lesson.approved_at = datetime.utcnow()
         lesson.approved_by = admin_user.id
+        # Duyệt bài học = duyệt luôn các từ vựng đang chờ trong lần gửi này,
+        # để bài đã duyệt không bị đánh dấu "cần duyệt từ vựng" sai.
+        # Từ đã bị từ chối riêng lẻ giữ nguyên trạng thái.
+        for vocab in self.vocab_repo.list_by_lesson_all(db, lesson_id):
+            if vocab.approval_status == "pending":
+                vocab.approval_status = "approved"
+                vocab.rejection_reason = None
         try:
             self.repo.save_lesson(db, lesson)  # commit duy nhất
         except Exception:
@@ -133,6 +149,15 @@ class AdminLessonService:
         self.vocab_repo.save(db, vocab)
         from app.service.vocabulary_service import vocabulary_service
         return vocabulary_service._vocab_data(vocab)
+
+    def needs_audio_after_vocab_approval(
+        self, db: Session, lesson_id: int, vocab_data: dict
+    ) -> bool:
+        """Từ vừa duyệt thuộc bài đã duyệt nhưng chưa có audio → cần chạy TTS."""
+        if vocab_data.get("audio_status") == "ready":
+            return False
+        lesson = self.repo.get_lesson(db, lesson_id)
+        return bool(lesson and lesson.approval_status == "approved")
 
     def reject_vocabulary(
         self, db: Session, lesson_id: int, vocab_id: int, reason: str
