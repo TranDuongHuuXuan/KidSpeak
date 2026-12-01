@@ -45,11 +45,14 @@ class LessonRepository:
         level: str | None,
         is_published: bool | None,
         search: str | None,
+        creator_id: int | None = None,
     ):
         query = db.query(Lesson).options(
             joinedload(Lesson.category),
             joinedload(Lesson.creator),
         )
+        if creator_id is not None:
+            query = query.filter(Lesson.creator_id == creator_id)
         if category_id is not None:
             query = query.filter(Lesson.category_id == category_id)
         if level is not None:
@@ -133,3 +136,87 @@ class LessonRepository:
     def delete_lesson(db: Session, lesson: Lesson) -> None:
         db.delete(lesson)
         db.commit()
+
+    # ------------------------------------------------------------------ #
+    # Admin approval queries                                               #
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def list_lessons_pending_approval(
+        db: Session,
+        skip: int,
+        limit: int,
+        status: str | None = "pending",
+        email: str | None = None,
+    ):
+        """List lessons for admin moderation.
+
+        status: pending | approved | rejected | None (tất cả)
+        email:  lọc theo email Expert tạo bài (chứa, không phân biệt hoa thường)
+        """
+        from app.models.user import User
+
+        query = db.query(Lesson).options(
+            joinedload(Lesson.category), joinedload(Lesson.creator)
+        )
+        if status:
+            query = query.filter(Lesson.approval_status == status)
+        if email:
+            query = query.join(User, Lesson.creator_id == User.id).filter(
+                User.email.ilike(f"%{email.strip()}%")
+            )
+        total = query.count()
+        order = Lesson.created_at.asc() if status == "pending" else Lesson.created_at.desc()
+        items = (
+            query.order_by(order)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+        return items, total
+
+    @staticmethod
+    def count_lessons_pending_approval(db: Session) -> int:
+        return db.query(Lesson).filter(Lesson.approval_status == "pending").count()
+
+    @staticmethod
+    def get_lesson_with_vocab(db: Session, lesson_id: int):
+        return (
+            db.query(Lesson)
+            .options(
+                joinedload(Lesson.category),
+                joinedload(Lesson.creator),
+                joinedload(Lesson.vocabulary),
+            )
+            .filter(Lesson.id == lesson_id)
+            .first()
+        )
+
+    @staticmethod
+    def list_lessons_for_student(
+        db: Session,
+        skip: int,
+        limit: int,
+        category_id=None,
+        level=None,
+        search=None,
+    ):
+        query = (
+            db.query(Lesson)
+            .options(joinedload(Lesson.category), joinedload(Lesson.creator))
+            .filter(Lesson.approval_status == "approved", Lesson.is_active.is_(True))
+        )
+        if category_id:
+            query = query.filter(Lesson.category_id == category_id)
+        if level:
+            query = query.filter(Lesson.level == level)
+        if search:
+            query = query.filter(Lesson.title.ilike(f"%{search.strip()}%"))
+        total = query.count()
+        items = (
+            query.order_by(Lesson.order.asc(), Lesson.id.asc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+        return items, total

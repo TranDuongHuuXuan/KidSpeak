@@ -14,6 +14,7 @@ from app.schemas.lesson_schema import (
     LessonResponse,
 )
 from app.service.lesson_service import (
+    LessonAccessDeniedError,
     LessonCategoryNotFoundError,
     LessonConflictError,
     LessonNotFoundError,
@@ -38,6 +39,8 @@ def _handle_service_error(error: Exception) -> HTTPException:
         return HTTPException(status_code=404, detail=str(error))
     if isinstance(error, LessonConflictError):
         return HTTPException(status_code=409, detail=str(error))
+    if isinstance(error, LessonAccessDeniedError):
+        return HTTPException(status_code=403, detail=str(error))
     if isinstance(error, (MediaTooLargeError, MediaValidationError, ValueError)):
         return HTTPException(status_code=400, detail=str(error))
     if isinstance(error, MediaStorageError):
@@ -165,6 +168,7 @@ async def list_lessons(
     level: LessonLevel | None = None,
     is_published: bool | None = None,
     search: str | None = Query(None, max_length=300),
+    mine: bool = Query(False, description="Chỉ lấy bài học do người dùng hiện tại tạo"),
 ):
     try:
         data, pagination = await lesson_service.list_lessons(
@@ -175,6 +179,7 @@ async def list_lessons(
             level=level,
             is_published=is_published,
             search=search,
+            creator_id=request.state.user.id if mine else None,
         )
         return DataResponse(data=data, pagination=PaginationInfo(**pagination))
     except Exception as error:
@@ -231,6 +236,19 @@ async def update_lesson(
     try:
         result = await lesson_service.update_lesson(db, lesson_id, data, image)
         return DataResponse(data=result, message="Đã cập nhật bài học.")
+    except Exception as error:
+        raise _handle_service_error(error)
+
+
+@lesson_router.post(
+    "/lessons/{lesson_id}/resubmit",
+    response_model=DataResponse[LessonResponse],
+)
+def resubmit_lesson(lesson_id: int, request: Request, db: Session = Depends(get_db)):
+    """Expert gửi duyệt lại toàn bộ bài học bị từ chối (rejected → pending)."""
+    try:
+        result = lesson_service.resubmit_lesson(db, lesson_id, request.state.user)
+        return DataResponse(data=result, message="Đã gửi duyệt lại bài học.")
     except Exception as error:
         raise _handle_service_error(error)
 

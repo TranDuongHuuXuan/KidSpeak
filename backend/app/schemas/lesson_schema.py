@@ -1,9 +1,11 @@
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
 LessonLevel = Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"]
+AudioStatus = Literal["pending", "generating", "ready", "failed"]
+ApprovalStatus = Literal["pending", "approved", "rejected"]
 
 
 class LessonCategoryResponse(BaseModel):
@@ -11,8 +13,8 @@ class LessonCategoryResponse(BaseModel):
 
     id: int
     name: str
-    description: str | None
-    image: str | None
+    description: Optional[str]
+    image: Optional[str]
     order: int
     created_at: datetime
     updated_at: datetime
@@ -20,30 +22,88 @@ class LessonCategoryResponse(BaseModel):
 
 class LessonResponse(BaseModel):
     id: int
-    category_id: int | None
-    category_name: str | None
-    created_by: int | None
-    creator_name: str | None
+    category_id: Optional[int]
+    category_name: Optional[str]
+    created_by: Optional[int]
+    creator_name: Optional[str]
+    creator_email: Optional[str] = None
     title: str
-    description: str | None
-    level: LessonLevel | None
+    description: Optional[str]
+    level: Optional[LessonLevel]
     order: int
-    image: str | None
+    image: Optional[str]
     is_published: bool
+    # Approval workflow fields – optional for backward compatibility
+    is_active: Optional[bool] = None
+    approval_status: Optional[ApprovalStatus] = None
+    rejection_reason: Optional[str] = None
+    approved_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 
 
+class VocabularyResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    lesson_id: int
+    word: str
+    pronunciation: Optional[str]
+    image_url: Optional[str]
+    audio_status: AudioStatus
+    audio_url: Optional[str]  # dynamically generated from audio_object_key; not stored
+    audio_error: Optional[str]
+    audio_generated_at: Optional[datetime]
+    tts_provider: Optional[str] = None
+    order: int
+    # Approval workflow – mirrors Lesson approval
+    approval_status: Optional[ApprovalStatus] = "pending"
+    rejection_reason: Optional[str] = None
+    created_at: datetime
+
+
+class LessonDetailResponse(BaseModel):
+    """Full lesson with vocabulary list for Admin review."""
+
+    id: int
+    category_id: Optional[int]
+    category_name: Optional[str]
+    created_by: Optional[int]
+    creator_name: Optional[str]
+    creator_email: Optional[str] = None
+    title: str
+    description: Optional[str]
+    level: Optional[LessonLevel]
+    order: int
+    image: Optional[str]
+    is_published: bool
+    is_active: bool
+    approval_status: ApprovalStatus
+    rejection_reason: Optional[str]
+    approved_at: Optional[datetime]
+    created_at: datetime
+    updated_at: datetime
+    vocabulary: list[VocabularyResponse]
+
+
 class LessonCategoryInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    description: str | None = None
+    description: Optional[str] = None
     order: int = Field(default=0, ge=0)
 
 
 class LessonInput(BaseModel):
     category_id: int
     title: str = Field(min_length=1, max_length=300)
-    description: str | None = None
+    description: Optional[str] = None
     level: LessonLevel
     order: int = Field(default=0, ge=0)
     is_published: bool = True
+
+
+class AdminApproveInput(BaseModel):
+    pass  # no body needed
+
+
+class AdminRejectInput(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)

@@ -64,6 +64,7 @@ class User(Base):
     )
     lessons = relationship(
         "Lesson",
+        foreign_keys="Lesson.creator_id",
         back_populates="creator",
         cascade="all, delete-orphan",
     )

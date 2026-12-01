@@ -9,4 +9,7 @@ export const API_ENDPOINTS = Object.freeze({
   }),
   LESSON_CATEGORIES: '/lesson-categories',
   LESSONS: '/lessons',
+  ADMIN_LESSONS: '/admin/lessons',
+  STUDENT_LESSONS: '/student/lessons',
+  VOCABULARY: '/vocabularies',
 })

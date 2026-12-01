@@ -2,6 +2,7 @@
 import {
   BadgeCheck,
   Award,
+  ArrowLeft,
   Bell,
   BookOpen,
   BookOpenText,
@@ -81,6 +82,7 @@ const icons = {
   close: X,
   menu: Menu,
   arrow: ChevronRight,
+  back: ArrowLeft,
   filter: SlidersHorizontal,
   clock: Clock,
   collapse: PanelLeftClose,

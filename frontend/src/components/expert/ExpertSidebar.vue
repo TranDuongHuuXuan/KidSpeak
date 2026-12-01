@@ -35,6 +35,7 @@ const groups = [
     links: [
       { name: 'ExpertResources', label: 'Kho học liệu', icon: 'library' },
       { name: 'ExpertMessages', label: 'Tin nhắn', icon: 'message' },
+      { name: 'ExpertAdminMessages', label: 'Tin nhắn Admin', icon: 'message' },
     ],
   },
   {
