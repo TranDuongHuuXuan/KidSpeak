@@ -3,8 +3,10 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import { expertData } from '../../data/expertMockData'
+import { useChatStore } from '../../stores/chatStore'
 
 const router = useRouter()
+const chatStore = useChatStore()
 const needsHelp = computed(() => expertData.students.filter((student) => student.status === 'Cần hỗ trợ'))
 const stats = computed(() => [
   { label: 'Chủ đề quản lý', value: expertData.topics.length, note: 'Tất cả trạng thái', icon: 'lessons', iconClass: 'bg-violet-50 text-violet-600' },
@@ -127,7 +129,7 @@ function openRoute(name, query) {
           </div>
         </div>
         <RouterLink :to="{ name: 'ExpertMessages' }" class="mt-4 flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-50">
-          <span class="flex items-center gap-2"><AdminIcon name="message" :size="17" />{{ expertData.conversations.reduce((total, item) => total + item.unread, 0) }} tin nhắn chưa đọc</span><AdminIcon name="arrow" :size="16" />
+          <span class="flex items-center gap-2"><AdminIcon name="message" :size="17" />{{ chatStore.unreadTotal }} tin nhắn chưa đọc</span><AdminIcon name="arrow" :size="16" />
         </RouterLink>
       </article>
     </div>

@@ -1,10 +1,12 @@
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import require_roles
+from app.realtime import events as realtime_events
+from app.realtime.connection_manager import connection_manager
 from app.schemas.admin_user_schema import AdminUserResponseSchema, AdminUserUpdateSchema
 from app.schemas.base_schema import DataResponse
 from app.service.admin_user_service import AdminUserError, admin_user_service
@@ -77,9 +79,17 @@ def update_user(user_id: int, data: AdminUserUpdateSchema, db: Session = Depends
 
 
 @admin_user_router.patch("/{user_id}/deactivate", dependencies=admin_guard)
-def deactivate_user(user_id: int, db: Session = Depends(get_db)):
+def deactivate_user(user_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     try:
         user = admin_user_service.set_active(db, user_id, False)
+        # Ngắt ngay các kết nối chat realtime đang mở của tài khoản vừa bị khóa.
+        background_tasks.add_task(
+            connection_manager.disconnect_user,
+            user_id,
+            realtime_events.CLOSE_FORBIDDEN,
+            "account_disabled",
+            realtime_events.error_event("ACCOUNT_DISABLED", "Tài khoản đã bị khóa."),
+        )
         return DataResponse(data=_map_user(user), message="Đã khóa tài khoản.")
     except AdminUserError as error:
         _handle_error(error)

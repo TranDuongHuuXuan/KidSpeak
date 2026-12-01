@@ -24,18 +24,4 @@ export const expertService = {
     if (index < 0) throw new Error(`Không tìm thấy dữ liệu ${id}.`)
     expertData[collection].splice(index, 1)
   },
-  sendMessage(studentId, text) {
-    const conversation = expertData.conversations.find((item) => item.studentId === studentId)
-    if (!conversation) throw new Error('Không tìm thấy hội thoại.')
-    const message = {
-      id: Date.now(),
-      from: 'expert',
-      text,
-      time: new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(new Date()),
-    }
-    conversation.messages.push(message)
-    conversation.preview = text
-    conversation.time = message.time
-    return message
-  },
 }

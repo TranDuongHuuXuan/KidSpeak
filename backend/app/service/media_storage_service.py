@@ -3,6 +3,7 @@ import io
 import logging
 import re
 import wave
+
 from datetime import datetime
 from urllib.parse import quote
 import zipfile
@@ -35,6 +36,14 @@ AUDIO_TYPES = {
     ".webm": ("audio/webm", "webm"),
 }
 WAV_CONTENT_TYPES = {"audio/wav", "audio/x-wav"}
+DOCUMENT_TYPES = {
+    ".pdf": ("application/pdf",),
+    ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document",),
+    ".jpg": ("image/jpeg",), ".jpeg": ("image/jpeg",),
+    ".png": ("image/png",), ".webp": ("image/webp",),
+    ".xls": ("application/vnd.ms-excel", "application/octet-stream"),
+    ".xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",),
+}
 
 
 class MediaStorageError(Exception):
@@ -142,6 +151,11 @@ class MediaStorageService:
             MediaStorageService._assert_audio_signature(data, extension)
 
         return expected_type, detected_format
+
+    @staticmethod
+    def validate_media(data: bytes, extension: str, content_type: str | None, media_type: MediaType) -> str:
+        """Kiểm tra ảnh/audio (phần mở rộng, MIME, chữ ký nội dung); trả về content type sẽ lưu."""
+        return MediaStorageService._assert_content(data, extension, content_type, media_type)[0]
 
     @staticmethod
     def _assert_audio_signature(data: bytes, extension: str) -> None:
@@ -308,16 +322,7 @@ class MediaStorageService:
         safe_folder = self._safe_folder(folder)
         filename = self._safe_filename(file.filename)
         extension = PurePosixPath(filename).suffix.lower()
-        content_types = {
-            ".pdf": ("application/pdf",),
-            ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document",),
-            ".jpg": ("image/jpeg",), ".jpeg": ("image/jpeg",),
-            ".png": ("image/png",), ".webp": ("image/webp",),
-            ".xls": ("application/vnd.ms-excel", "application/octet-stream"),
-            ".xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",),
-        }
-        allowed = content_types.get(extension)
-        if not allowed:
+        if extension not in DOCUMENT_TYPES:
             raise MediaValidationError("Unsupported document format.")
         limit = 10 * 1024 * 1024
         try:
@@ -328,7 +333,37 @@ class MediaStorageService:
             raise MediaValidationError("The file is empty.")
         if len(data) > limit:
             raise MediaTooLargeError("Each document must be 10 MiB or smaller.")
-        declared_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+        actual_type = self.validate_document(data, extension, file.content_type)
+
+        object_key = f"{safe_folder}/{uuid4().hex}{extension}"
+        metadata = {
+            "media-type": "document",
+            "original-filename-b64": base64.urlsafe_b64encode(filename.encode("utf-8")).decode("ascii"),
+        }
+        try:
+            self._ensure_bucket()
+            self._client.put_object(
+                settings.minio_bucket_name, object_key, io.BytesIO(data),
+                length=len(data), content_type=actual_type, metadata=metadata,
+            )
+        except Exception as error:
+            logger.exception("MinIO document upload failed.")
+            raise MediaStorageError("Could not store document in MinIO.") from error
+        return {
+            "object_key": object_key,
+            "filename": filename,
+            "content_type": actual_type,
+            "file_size": len(data),
+            "uploaded_at": datetime.utcnow().isoformat(),
+        }
+
+    @staticmethod
+    def validate_document(data: bytes, extension: str, declared_content_type: str | None) -> str:
+        """Kiểm tra MIME + chữ ký nội dung của tài liệu; trả về content type sẽ lưu."""
+        allowed = DOCUMENT_TYPES.get(extension)
+        if not allowed:
+            raise MediaValidationError("Unsupported document format.")
+        declared_type = (declared_content_type or "").split(";", 1)[0].strip().lower()
         generic_types = {"", "application/octet-stream", "binary/octet-stream"}
         if declared_type not in allowed and declared_type not in generic_types:
             raise MediaValidationError("MIME type does not match the file extension.")
@@ -363,28 +398,20 @@ class MediaStorageService:
                 valid = False
         if not valid:
             raise MediaValidationError("File content does not match the declared format.")
+        return actual_type
 
-        object_key = f"{safe_folder}/{uuid4().hex}{extension}"
-        metadata = {
-            "media-type": "document",
-            "original-filename-b64": base64.urlsafe_b64encode(filename.encode("utf-8")).decode("ascii"),
-        }
+    def put_bytes(self, object_key: str, data: bytes, content_type: str, metadata: dict[str, str]) -> None:
+        """Ghi nội dung ĐÃ được kiểm tra vào bucket private tại object_key cho trước."""
+        safe_key = self._safe_object_key(object_key)
         try:
             self._ensure_bucket()
             self._client.put_object(
-                settings.minio_bucket_name, object_key, io.BytesIO(data),
-                length=len(data), content_type=actual_type, metadata=metadata,
+                settings.minio_bucket_name, safe_key, io.BytesIO(data),
+                length=len(data), content_type=content_type, metadata=metadata,
             )
         except Exception as error:
-            logger.exception("MinIO document upload failed.")
-            raise MediaStorageError("Could not store document in MinIO.") from error
-        return {
-            "object_key": object_key,
-            "filename": filename,
-            "content_type": actual_type,
-            "file_size": len(data),
-            "uploaded_at": datetime.utcnow().isoformat(),
-        }
+            logger.exception("MinIO upload failed.")
+            raise MediaStorageError("Không thể lưu file vào kho media.") from error
 
     async def upload_many(
         self,
@@ -443,12 +470,17 @@ class MediaStorageService:
 
     def get_file_url(self, object_key: str, download_name: str | None = None, force_download: bool = False) -> str:
         safe_key = self._safe_object_key(object_key)
+        if not self.object_exists(safe_key):
+            raise MediaNotFoundError("Không tìm thấy file trong kho media.")
+        return self.sign_url(safe_key, download_name, force_download)
+
+    def sign_url(self, object_key: str, download_name: str | None = None, force_download: bool = False) -> str:
+        """Ký presigned URL mà KHÔNG hỏi MinIO (tính toán cục bộ) — dùng khi đã biết object tồn tại."""
+        safe_key = self._safe_object_key(object_key)
         expiry_seconds = settings.media_url_expiry_seconds
         if not 1 <= expiry_seconds <= 604800:
             raise MediaStorageError("Thời hạn URL media phải nằm trong 1..604800 giây.")
         try:
-            if not self.object_exists(safe_key):
-                raise MediaNotFoundError("Không tìm thấy file trong kho media.")
             from datetime import timedelta
 
             response_headers = None
@@ -464,8 +496,6 @@ class MediaStorageService:
                 expires=timedelta(seconds=expiry_seconds),
                 response_headers=response_headers,
             )
-        except MediaNotFoundError:
-            raise
         except Exception as error:
             logger.exception("MinIO URL signing failed.")
             raise MediaStorageError("Không thể tạo URL truy cập file.") from error

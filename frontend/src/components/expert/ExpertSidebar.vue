@@ -1,6 +1,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import AdminIcon from '../admin/AdminIcon.vue'
+import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import logo from '../../assets/logo_project.png'
 import { authStore } from '../../stores/authStore'
 
@@ -35,7 +36,6 @@ const groups = [
     links: [
       { name: 'ExpertResources', label: 'Kho học liệu', icon: 'library' },
       { name: 'ExpertMessages', label: 'Tin nhắn', icon: 'message' },
-      { name: 'ExpertAdminMessages', label: 'Tin nhắn Admin', icon: 'message' },
     ],
   },
   {
@@ -84,10 +84,12 @@ async function logout() {
             :title="collapsed ? link.label : undefined"
             @click="emit('navigate')"
           >
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition group-hover:bg-white group-hover:text-blue-600 group-[.router-link-active]:bg-blue-100 group-[.router-link-active]:text-blue-700">
+            <span class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition group-hover:bg-white group-hover:text-blue-600 group-[.router-link-active]:bg-blue-100 group-[.router-link-active]:text-blue-700">
               <AdminIcon :name="link.icon" :size="18" />
+              <ChatUnreadBadge v-if="collapsed && link.name === 'ExpertMessages'" dot />
             </span>
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ link.label }}</span>
+            <ChatUnreadBadge v-if="!collapsed && link.name === 'ExpertMessages'" />
             <AdminIcon v-if="!collapsed && $route.name === link.name" name="arrow" :size="15" />
           </RouterLink>
         </div>

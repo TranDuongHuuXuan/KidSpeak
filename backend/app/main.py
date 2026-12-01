@@ -12,8 +12,10 @@ from app.controller.media_controller import media_router
 from app.controller.expert_upgrade_controller import upgrade_router
 from app.controller.notification_controller import notification_router
 from app.controller.admin_user_controller import admin_user_router
-from app.controller.admin_expert_message_controller import admin_messages_router, expert_messages_router
 from app.controller.admin_lesson_controller import admin_lesson_router
+from app.controller.admin_summary_controller import admin_summary_router
+from app.controller.chat_controller import chat_router
+from app.controller.chat_ws_controller import chat_ws_router
 from app.controller.student_lesson_controller import student_lesson_router
 from app.controller.vocabulary_controller import vocabulary_router
 from app.core.logger import logger
@@ -128,9 +130,10 @@ app.include_router(lesson_router, prefix=API_PREFIX)
 app.include_router(upgrade_router, prefix=API_PREFIX)
 app.include_router(notification_router, prefix=API_PREFIX)
 app.include_router(admin_user_router, prefix=API_PREFIX)
-app.include_router(admin_messages_router, prefix=API_PREFIX)
-app.include_router(expert_messages_router, prefix=API_PREFIX)
 app.include_router(admin_lesson_router, prefix=API_PREFIX)
+app.include_router(admin_summary_router, prefix=API_PREFIX)
+app.include_router(chat_router, prefix=API_PREFIX)
+app.include_router(chat_ws_router, prefix=API_PREFIX)
 app.include_router(student_lesson_router, prefix=API_PREFIX)
 app.include_router(vocabulary_router, prefix=API_PREFIX)
 app.add_middleware(AuthMiddleware, api_prefix=API_PREFIX)

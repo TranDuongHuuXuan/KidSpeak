@@ -132,6 +132,8 @@ export const authStore = {
     clearAccessToken()
     state.user = null
     state.isRestored = true
+    // Báo cho các module đang giữ phiên (ví dụ WebSocket chat) ngắt kết nối và xóa dữ liệu.
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('kidspeak:auth-cleared'))
   },
 
   async logout() {

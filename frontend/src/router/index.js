@@ -10,16 +10,16 @@ import GuestLearningView from '../views/GuestLearningView.vue'
 import AdminLayout from '../layout/AdminLayout.vue'
 import AdminDashboard from '../views/admin/AdminDashboard.vue'
 import AdminUsers from '../views/admin/AdminUsers.vue'
-import AdminMessages from '../views/admin/AdminExpertMessages.vue'
+import AdminChat from '../views/admin/AdminChat.vue'
 import AdminRoles from '../views/admin/AdminRoles.vue'
 import AdminVerification from '../views/admin/AdminVerification.vue'
 import AdminLessons from '../views/admin/AdminLessons.vue'
 import AdminNotifications from '../views/admin/AdminNotifications.vue'
 import AdminSettings from '../views/admin/AdminSettings.vue'
+import AdminSummary from '../views/admin/AdminSummary.vue'
 import ExpertLayout from '../layout/ExpertLayout.vue'
 import ExpertDashboard from '../views/expert/ExpertDashboard.vue'
 import ExpertWorkspace from '../views/expert/ExpertWorkspace.vue'
-import ExpertAdminMessages from '../views/expert/ExpertAdminMessages.vue'
 import StudentWorkspace from '../views/student/StudentWorkspace.vue'
 import StudentResults from '../views/student/StudentResults.vue'
 import ExpertLessonCategories from '../views/expert/ExpertLessonCategories.vue'
@@ -94,8 +94,9 @@ const routes = [
       { path: 'progress', name: 'ExpertProgress', component: ExpertWorkspace, meta: { title: 'Tiến độ học tập', expertSection: 'progress', role: 'Expert' } },
       { path: 'students', name: 'ExpertStudents', component: ExpertWorkspace, meta: { title: 'Theo dõi học viên', expertSection: 'students', role: 'Expert' } },
       { path: 'resources', name: 'ExpertResources', component: ExpertWorkspace, meta: { title: 'Kho học liệu', expertSection: 'resources', role: 'Expert' } },
-      { path: 'messages', name: 'ExpertMessages', component: ExpertWorkspace, meta: { title: 'Tin nhắn', expertSection: 'messages', role: 'Expert' } },
-      { path: 'admin-messages', name: 'ExpertAdminMessages', component: ExpertAdminMessages, meta: { title: 'Tin nhắn Admin' } },
+      { path: 'messages', name: 'ExpertMessages', component: () => import('../views/expert/ExpertChat.vue'), meta: { title: 'Tin nhắn', role: 'Expert' } },
+      // Đường dẫn cũ: hộp thư Admin đã gộp vào trang Tin nhắn chung.
+      { path: 'admin-messages', name: 'ExpertAdminMessages', redirect: { name: 'ExpertMessages' } },
       { path: 'profile', name: 'ExpertProfile', component: ExpertWorkspace, meta: { title: 'Hồ sơ cá nhân', expertSection: 'profile', role: 'Expert' } },
       { path: 'settings', name: 'ExpertSettings', component: ExpertWorkspace, meta: { title: 'Cài đặt', expertSection: 'settings', role: 'Expert' } },
     ],
@@ -125,12 +126,13 @@ const routes = [
     children: [
       { path: 'dashboard', name: 'AdminDashboard', component: AdminDashboard, meta: { title: 'Tổng quan' } },
       { path: 'users', name: 'AdminUsers', component: AdminUsers, meta: { title: 'Quản lý người dùng' } },
-      { path: 'messages', name: 'AdminMessages', component: AdminMessages, meta: { title: 'Tin nhắn với Expert' } },
+      { path: 'messages', name: 'AdminMessages', component: AdminChat, meta: { title: 'Tin nhắn' } },
       { path: 'roles', name: 'AdminRoles', component: AdminRoles, meta: { title: 'Quản lý phân quyền' } },
       { path: 'verification', name: 'AdminVerification', component: AdminVerification, meta: { title: 'Xác thực giáo viên' } },
       { path: 'lessons', name: 'AdminLessons', component: AdminLessons, meta: { title: 'Kiểm duyệt bài học' } },
       { path: 'notifications', name: 'AdminNotifications', component: AdminNotifications, meta: { title: 'Thông báo hệ thống' } },
       { path: 'settings', name: 'AdminSettings', component: AdminSettings, meta: { title: 'Cấu hình hệ thống' } },
+      { path: 'summary', name: 'AdminSummary', component: AdminSummary, meta: { title: 'Tổng hợp' } },
     ],
   },
   {

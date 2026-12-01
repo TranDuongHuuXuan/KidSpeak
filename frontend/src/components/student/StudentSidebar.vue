@@ -1,6 +1,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import AdminIcon from '../admin/AdminIcon.vue'
+import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import { authStore } from '../../stores/authStore'
 import logo from '../../assets/logo_project.png'
 import { studentProfile } from '../../data/studentMockData'
@@ -86,10 +87,12 @@ async function logout() {
             :title="collapsed ? link.label : undefined"
             @click="emit('navigate')"
           >
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-kids-cta group-[.router-link-active]:bg-kids-primary/30 group-[.router-link-active]:text-amber-800">
+            <span class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 transition group-hover:bg-white group-hover:text-kids-cta group-[.router-link-active]:bg-kids-primary/30 group-[.router-link-active]:text-amber-800">
               <AdminIcon :name="link.icon" :size="18" />
+              <ChatUnreadBadge v-if="collapsed && link.name === 'StudentMessages'" dot />
             </span>
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ link.label }}</span>
+            <ChatUnreadBadge v-if="!collapsed && link.name === 'StudentMessages'" />
             <AdminIcon v-if="!collapsed && $route.name === link.name" name="arrow" :size="15" />
           </RouterLink>
         </div>

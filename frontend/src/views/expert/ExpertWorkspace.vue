@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import { expertData } from '../../data/expertMockData'
@@ -19,9 +19,6 @@ const editing = ref(null)
 const selected = ref(null)
 const selectedTab = ref('Tổng quan')
 const form = ref({})
-const messageSearch = ref('')
-const messageDraft = ref('')
-const messageList = ref(null)
 const profileImage = ref('')
 const profile = ref({ id: null, name: '', email: '', dateOfBirth: '', role: '', createdAt: '', updatedAt: '', isActive: false })
 
@@ -105,7 +102,6 @@ const configs = {
 
 const section = computed(() => route.meta.expertSection)
 const config = computed(() => configs[section.value])
-const isMessages = computed(() => section.value === 'messages')
 const isProfile = computed(() => section.value === 'profile')
 const isSettings = computed(() => section.value === 'settings')
 watch(isProfile, async (visible) => {
@@ -130,32 +126,19 @@ const filteredRows = computed(() => rawRows.value.filter((row) => {
 }))
 const pageCount = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize)))
 const pageRows = computed(() => filteredRows.value.slice((page.value - 1) * pageSize, page.value * pageSize))
-const conversations = computed(() => expertData.conversations.filter((item) => {
-  const query = messageSearch.value.trim().toLocaleLowerCase('vi')
-  return !query || item.name.toLocaleLowerCase('vi').includes(query) || item.preview.toLocaleLowerCase('vi').includes(query)
-}))
-const activeConversation = ref(expertData.conversations[0] || null)
 const detailTabs = ['Tổng quan', 'Lịch sử luyện tập', 'Phân tích phát âm', 'Nhận xét']
 
 watch([search, statusFilter, () => route.query.status], () => { page.value = 1 })
 watch(() => route.query.q, (query) => { search.value = String(query || '') }, { immediate: true })
-watch(() => route.query.student, (studentId) => {
-  if (studentId) activeConversation.value = expertData.conversations.find((item) => item.studentId === studentId) || activeConversation.value
-}, { immediate: true })
 watch(() => route.query.create, (create) => {
   if (create === '1' && config.value?.fields) {
     openCreate()
     router.replace({ name: route.name, query: { ...route.query, create: undefined } })
   }
 }, { immediate: true })
-watch(() => activeConversation.value?.messages.length, async () => {
-  await nextTick()
-  if (messageList.value) messageList.value.scrollTop = messageList.value.scrollHeight
-})
 
 const pageDescription = computed(() => config.value?.description || (
-  isMessages.value ? 'Trao đổi trực tiếp với học viên được phân công. Tin nhắn đang lưu trong dữ liệu demo trên trình duyệt.' :
-    isProfile.value ? 'Thông tin chuyên môn hiển thị trong không gian giảng viên.' :
+  isProfile.value ? 'Thông tin chuyên môn hiển thị trong không gian giảng viên.' :
       isSettings.value ? 'Tùy chỉnh thông báo và trải nghiệm làm việc của bạn.' : ''
 ))
 
@@ -213,8 +196,10 @@ function viewStudent(student) {
   selectedTab.value = 'Tổng quan'
 }
 
-function messageStudent(student) {
-  router.push({ name: 'ExpertMessages', query: { student: student.id } })
+// Danh sách học viên ở trang này còn là dữ liệu demo (không có tài khoản thật) nên chỉ mở
+// trang Tin nhắn; khi có dữ liệu thật, truyền { to: <userId> } để mở thẳng hội thoại.
+function messageStudent() {
+  router.push({ name: 'ExpertMessages' })
 }
 
 async function adjustDifficulty(student) {
@@ -225,22 +210,6 @@ async function adjustDifficulty(student) {
 
 function assignPractice(student) {
   notifyExpert(`Đã ghi nhận yêu cầu giao bài luyện cho ${student.name} trong phiên demo.`)
-}
-
-function markRead(conversation) {
-  activeConversation.value = conversation
-  conversation.unread = 0
-}
-
-function sendMessage() {
-  const text = messageDraft.value.trim()
-  if (!text || !activeConversation.value) return
-  try {
-    expertService.sendMessage(activeConversation.value.studentId, text)
-    messageDraft.value = ''
-  } catch (error) {
-    notifyExpert(error.message || 'Không thể gửi tin nhắn.', 'error')
-  }
 }
 
 function mapAccountProfile(user) {
@@ -318,11 +287,11 @@ function ttsNotice() {
 </script>
 
 <template>
-  <section :class="isMessages || isProfile ? 'h-full min-h-0 p-0' : 'space-y-6 p-4 sm:p-7 lg:p-8'">
-    <div v-if="!isMessages && !isProfile" class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+  <section :class="isProfile ? 'h-full min-h-0 p-0' : 'space-y-6 p-4 sm:p-7 lg:p-8'">
+    <div v-if="!isProfile" class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
         <p class="text-sm font-semibold text-blue-600">KidSpeak · Giảng viên</p>
-        <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-800 sm:text-3xl">{{ config?.title || (isMessages ? 'Tin nhắn' : isProfile ? 'Hồ sơ cá nhân' : 'Cài đặt') }}</h2>
+        <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-800 sm:text-3xl">{{ config?.title || (isProfile ? 'Hồ sơ cá nhân' : 'Cài đặt') }}</h2>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-500">{{ pageDescription }}</p>
       </div>
       <button v-if="config?.action" type="button" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200" @click="openCreate">
@@ -411,54 +380,6 @@ function ttsNotice() {
         </div>
       </div>
     </template>
-
-    <section v-else-if="isMessages" class="grid h-full min-h-0 grid-rows-[minmax(170px,30%)_minmax(0,1fr)] overflow-hidden border border-slate-200 bg-white shadow-sm lg:grid-rows-1 lg:grid-cols-[280px_minmax(0,1fr)_250px]">
-      <aside class="flex min-h-0 flex-col border-b border-slate-200 lg:border-b-0 lg:border-r">
-        <div class="border-b border-slate-100 p-4"><h3 class="font-bold text-slate-800">Hội thoại</h3><label class="mt-3 flex h-9 items-center gap-2 rounded-lg bg-slate-100 px-3 text-slate-400"><AdminIcon name="search" :size="15" /><input v-model="messageSearch" class="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none" placeholder="Tìm hội thoại..." aria-label="Tìm hội thoại" /></label></div>
-        <div class="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
-          <button v-for="conversation in conversations" :key="conversation.studentId" type="button" class="flex w-full items-center gap-3 p-3 text-left transition hover:bg-slate-50" :class="{ 'bg-blue-50/70': activeConversation?.studentId === conversation.studentId }" @click="markRead(conversation)">
-            <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold" :class="conversation.color">{{ conversation.initials }}<i v-if="conversation.unread" class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-blue-600 ring-2 ring-white"></i></span>
-            <span class="min-w-0 flex-1"><span class="flex items-center justify-between gap-2"><strong class="truncate text-xs text-slate-700">{{ conversation.name }}</strong><small class="shrink-0 text-[10px] text-slate-400">{{ conversation.time }}</small></span><span class="mt-1 block truncate text-[11px] text-slate-400">{{ conversation.preview }}</span></span>
-          </button>
-          <p v-if="!conversations.length" class="p-5 text-center text-xs text-slate-400">Không có hội thoại phù hợp.</p>
-        </div>
-      </aside>
-
-      <div v-if="activeConversation" class="flex min-h-0 min-w-0 flex-col">
-        <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-          <span class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold" :class="activeConversation.color">{{ activeConversation.initials }}</span>
-          <div class="min-w-0"><p class="truncate text-sm font-bold text-slate-800">{{ activeConversation.name }}</p><p class="text-[11px] text-slate-400">{{ activeConversation.studentId }}</p></div>
-          <span class="ml-auto rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Được phân công</span>
-        </div>
-        <div ref="messageList" class="min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/60 p-4 sm:p-6">
-          <p class="text-center text-[11px] text-slate-400">Cuộc trò chuyện · Tin nhắn demo trong phiên hiện tại</p>
-          <div v-for="message in activeConversation.messages" :key="message.id" class="flex" :class="message.from === 'expert' ? 'justify-end' : 'justify-start'">
-            <div class="max-w-[85%]">
-              <div class="rounded-2xl px-4 py-2.5 text-sm leading-6" :class="message.from === 'expert' ? 'rounded-br-md bg-blue-600 text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-700'">{{ message.text }}</div>
-              <p class="mt-1 px-1 text-[10px] text-slate-400" :class="message.from === 'expert' ? 'text-right' : ''">{{ message.time }}</p>
-            </div>
-          </div>
-        </div>
-        <form class="flex items-center gap-2 border-t border-slate-100 p-3 sm:p-4" @submit.prevent="sendMessage">
-          <button type="button" class="hidden rounded-lg p-2 text-slate-400 sm:block" title="Đính kèm sẽ khả dụng khi có API lưu trữ" aria-label="Đính kèm chưa khả dụng" @click="notifyExpert('Gửi tệp cần dịch vụ lưu trữ backend; tính năng chưa được kết nối.', 'error')"><AdminIcon name="attach" :size="18" /></button>
-          <input v-model="messageDraft" class="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none transition focus:border-blue-400 focus:bg-white" placeholder="Nhập tin nhắn..." aria-label="Nội dung tin nhắn" />
-          <button type="submit" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40" :disabled="!messageDraft.trim()" aria-label="Gửi tin nhắn"><AdminIcon name="send" :size="17" /></button>
-        </form>
-        <p class="px-4 pb-3 text-center text-[10px] text-slate-400">Tin nhắn demo chỉ tồn tại trong phiên hiện tại · Chưa kết nối WebSocket</p>
-      </div>
-      <div v-else class="flex min-h-[460px] items-center justify-center p-8 text-sm text-slate-400">Chọn hội thoại để bắt đầu trao đổi.</div>
-
-      <aside v-if="activeConversation" class="hidden border-l border-slate-200 p-5 lg:block">
-        <h3 class="text-sm font-bold text-slate-800">Thông tin học viên</h3>
-        <div class="mt-6 flex flex-col items-center text-center"><span class="flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold" :class="activeConversation.color">{{ activeConversation.initials }}</span><p class="mt-3 font-bold text-slate-800">{{ activeConversation.name }}</p><p class="mt-1 text-xs text-slate-400">{{ activeConversation.studentId }}</p></div>
-        <div class="mt-6 space-y-4 border-t border-slate-100 pt-4">
-          <div><p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Lộ trình đang học</p><p class="mt-1 text-xs font-semibold leading-5 text-slate-700">{{ activeConversation.path }}</p></div>
-          <div><div class="flex justify-between text-xs"><span class="text-slate-500">Tiến độ</span><strong class="text-slate-700">{{ activeConversation.progress }}%</strong></div><div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-500" :style="{ width: `${activeConversation.progress}%` }"></div></div></div>
-        </div>
-        <RouterLink :to="{ name: 'ExpertStudents' }" class="mt-6 flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><AdminIcon name="profile" :size="15" />Danh sách học viên</RouterLink>
-        <RouterLink :to="{ name: 'ExpertProgress' }" class="mt-2 flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><AdminIcon name="chart" :size="15" />Xem tiến độ học tập</RouterLink>
-      </aside>
-    </section>
 
     <section v-else-if="isProfile" class="grid min-h-full gap-5 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_320px]">
       <form class="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" @submit.prevent="saveProfile">

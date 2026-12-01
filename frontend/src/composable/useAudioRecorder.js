@@ -222,6 +222,7 @@ export function useAudioRecorder() {
     isRecording,
     isPlaying,
     duration,
+    audioBlob,
     audioUrl,
     hasRecording,
     errorMessage,
