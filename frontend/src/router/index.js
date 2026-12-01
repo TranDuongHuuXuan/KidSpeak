@@ -10,6 +10,7 @@ import GuestLearningView from '../views/GuestLearningView.vue'
 import AdminLayout from '../layout/AdminLayout.vue'
 import AdminDashboard from '../views/admin/AdminDashboard.vue'
 import AdminUsers from '../views/admin/AdminUsers.vue'
+import AdminMessages from '../views/admin/AdminExpertMessages.vue'
 import AdminRoles from '../views/admin/AdminRoles.vue'
 import AdminVerification from '../views/admin/AdminVerification.vue'
 import AdminLessons from '../views/admin/AdminLessons.vue'
@@ -18,11 +19,11 @@ import AdminSettings from '../views/admin/AdminSettings.vue'
 import ExpertLayout from '../layout/ExpertLayout.vue'
 import ExpertDashboard from '../views/expert/ExpertDashboard.vue'
 import ExpertWorkspace from '../views/expert/ExpertWorkspace.vue'
+import ExpertAdminMessages from '../views/expert/ExpertAdminMessages.vue'
 import StudentWorkspace from '../views/student/StudentWorkspace.vue'
 import StudentResults from '../views/student/StudentResults.vue'
 import ExpertLessonCategories from '../views/expert/ExpertLessonCategories.vue'
 import ExpertLessons from '../views/expert/ExpertLessons.vue'
-import ExpertVocabularyPlaceholder from '../views/expert/ExpertVocabularyPlaceholder.vue'
 import NewsPage from '../views/news/NewsPage.vue'
 import NewsDetailPage from '../views/news/NewsDetailPage.vue'
 import { authStore } from '../stores/authStore'
@@ -85,14 +86,16 @@ const routes = [
       { path: 'dashboard', name: 'ExpertDashboard', component: ExpertDashboard, meta: { title: 'Tổng quan', role: 'Expert' } },
       { path: 'lesson-categories', name: 'ExpertLessonCategories', component: ExpertLessonCategories, meta: { title: 'Quản lý chủ đề', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
       { path: 'lessons', name: 'ExpertLessons', component: ExpertLessons, meta: { title: 'Quản lý bài học', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
-      { path: 'lesson-categories/:categoryId/vocabularies', name: 'ExpertCategoryVocabularies', component: ExpertVocabularyPlaceholder, meta: { title: 'Từ vựng theo chủ đề', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
+      { path: 'lesson-categories/:categoryId/vocabularies', name: 'ExpertCategoryVocabularies', redirect: (to) => ({ name: 'ExpertVocabulary', query: { category_id: to.params.categoryId } }) },
+      { path: 'lessons/:lessonId/vocabularies', name: 'ExpertLessonVocabularies', component: () => import('../views/expert/ExpertVocabularies.vue'), meta: { title: 'Quản lý từ vựng', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
       { path: 'topics', name: 'ExpertTopics', component: ExpertWorkspace, meta: { title: 'Quản lý chủ đề', expertSection: 'topics', role: 'Expert' } },
-      { path: 'vocabulary', name: 'ExpertVocabulary', component: ExpertWorkspace, meta: { title: 'Quản lý từ vựng', expertSection: 'vocabulary', role: 'Expert' } },
+      { path: 'vocabulary', name: 'ExpertVocabulary', component: () => import('../views/expert/ExpertVocabularies.vue'), meta: { title: 'Quản lý từ vựng', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
       { path: 'learning-paths', name: 'ExpertPaths', component: ExpertWorkspace, meta: { title: 'Lộ trình học tập', expertSection: 'paths', role: 'Expert' } },
       { path: 'progress', name: 'ExpertProgress', component: ExpertWorkspace, meta: { title: 'Tiến độ học tập', expertSection: 'progress', role: 'Expert' } },
       { path: 'students', name: 'ExpertStudents', component: ExpertWorkspace, meta: { title: 'Theo dõi học viên', expertSection: 'students', role: 'Expert' } },
       { path: 'resources', name: 'ExpertResources', component: ExpertWorkspace, meta: { title: 'Kho học liệu', expertSection: 'resources', role: 'Expert' } },
       { path: 'messages', name: 'ExpertMessages', component: ExpertWorkspace, meta: { title: 'Tin nhắn', expertSection: 'messages', role: 'Expert' } },
+      { path: 'admin-messages', name: 'ExpertAdminMessages', component: ExpertAdminMessages, meta: { title: 'Tin nhắn Admin' } },
       { path: 'profile', name: 'ExpertProfile', component: ExpertWorkspace, meta: { title: 'Hồ sơ cá nhân', expertSection: 'profile', role: 'Expert' } },
       { path: 'settings', name: 'ExpertSettings', component: ExpertWorkspace, meta: { title: 'Cài đặt', expertSection: 'settings', role: 'Expert' } },
     ],
@@ -122,6 +125,7 @@ const routes = [
     children: [
       { path: 'dashboard', name: 'AdminDashboard', component: AdminDashboard, meta: { title: 'Tổng quan' } },
       { path: 'users', name: 'AdminUsers', component: AdminUsers, meta: { title: 'Quản lý người dùng' } },
+      { path: 'messages', name: 'AdminMessages', component: AdminMessages, meta: { title: 'Tin nhắn với Expert' } },
       { path: 'roles', name: 'AdminRoles', component: AdminRoles, meta: { title: 'Quản lý phân quyền' } },
       { path: 'verification', name: 'AdminVerification', component: AdminVerification, meta: { title: 'Xác thực giáo viên' } },
       { path: 'lessons', name: 'AdminLessons', component: AdminLessons, meta: { title: 'Kiểm duyệt bài học' } },

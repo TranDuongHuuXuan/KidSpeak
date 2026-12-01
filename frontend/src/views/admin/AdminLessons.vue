@@ -1,69 +1,475 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AdminBadge from '../../components/admin/AdminBadge.vue'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import AdminModal from '../../components/admin/AdminModal.vue'
 import AdminPageShell from '../../components/admin/AdminPageShell.vue'
-import { adminData, formatDate, notify } from '../../data/adminMockData'
+import { adminLessonService } from '../../services/adminLessonService'
+import { toast } from '../../composable/useToast'
+import { adminLessonStore } from '../../stores/adminLessonStore'
 
-const statusFilter = ref('Pending')
+const lessons = ref([])
+const pagination = ref(null)
+const skip = ref(0)
+const limit = 20
+const loading = ref(false)
+const errorMessage = ref('')
 const selectedLesson = ref(null)
+const detailLoading = ref(false)
 const dialog = ref('')
 const rejectionReason = ref('')
-const filteredLessons = computed(() => adminData.lessons.filter((lesson) => !statusFilter.value || lesson.status === statusFilter.value))
+const saving = ref(false)
+// Bộ lọc: mặc định "pending" (bài cần duyệt)
+const statusFilter = ref('pending')
+const emailFilter = ref('')
+const statusTabs = [
+  { value: 'pending', label: 'Chờ duyệt' },
+  { value: 'approved', label: 'Đã duyệt' },
+  { value: 'rejected', label: 'Từ chối' },
+  { value: 'all', label: 'Tất cả' },
+]
+const listTitle = computed(() => ({
+  pending: 'Bài học chờ duyệt',
+  approved: 'Bài học đã duyệt',
+  rejected: 'Bài học bị từ chối',
+  all: 'Tất cả bài học',
+}[statusFilter.value]))
 
-function approveLesson(lesson) {
-  lesson.status = 'Approved'
-  lesson.note = ''
-  dialog.value = ''
-  notify(`Đã phê duyệt bài học “${lesson.title}”.`)
+function changeStatus(value) {
+  statusFilter.value = value
+  skip.value = 0
+  loadLessons()
 }
 
-function rejectLesson() {
+let emailTimer = null
+function onEmailInput() {
+  clearTimeout(emailTimer)
+  emailTimer = setTimeout(() => { skip.value = 0; loadLessons() }, 400)
+}
+
+function messageFrom(error) {
+  return error?.response?.data?.detail || error?.message || 'Không thể xử lý yêu cầu.'
+}
+
+async function loadLessons() {
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    const response = await adminLessonService.listPending({
+      skip: skip.value,
+      limit,
+      status: statusFilter.value,
+      email: emailFilter.value,
+    })
+    lessons.value = response.data || []
+    pagination.value = response.pagination || null
+  } catch (error) {
+    errorMessage.value = messageFrom(error)
+  } finally {
+    loading.value = false
+  }
+  adminLessonStore.refreshPendingCount()
+}
+
+async function openDetail(lesson) {
+  selectedLesson.value = null
+  dialog.value = 'preview'
+  detailLoading.value = true
+  try {
+    const response = await adminLessonService.getDetail(lesson.id)
+    selectedLesson.value = response.data || null
+  } catch (error) {
+    toast.error(messageFrom(error))
+    dialog.value = ''
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+async function approveLesson(lesson) {
+  if (!await toast.confirm(`Phê duyệt bài học "${lesson.title}"?`, { title: 'Xác nhận phê duyệt', confirmText: 'Phê duyệt', tone: 'success' })) return
+  saving.value = true
+  try {
+    await adminLessonService.approveLesson(lesson.id)
+    toast.success(`Đã phê duyệt bài học "${lesson.title}". Hệ thống đang tạo audio tự động.`)
+    dialog.value = ''
+    await loadLessons()
+  } catch (error) {
+    toast.error(messageFrom(error))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function rejectLesson() {
   if (!selectedLesson.value || !rejectionReason.value.trim()) return
-  selectedLesson.value.status = 'Rejected'
-  selectedLesson.value.note = rejectionReason.value.trim()
-  dialog.value = ''
-  rejectionReason.value = ''
-  notify('Đã từ chối bài học và lưu ghi chú.')
+  saving.value = true
+  try {
+    await adminLessonService.rejectLesson(selectedLesson.value.id, rejectionReason.value.trim())
+    toast.success('Đã từ chối bài học và gửi lý do cho Expert.')
+    dialog.value = ''
+    rejectionReason.value = ''
+    await loadLessons()
+  } catch (error) {
+    toast.error(messageFrom(error))
+  } finally {
+    saving.value = false
+  }
 }
+
+async function retryAudio() {
+  if (!selectedLesson.value) return
+  saving.value = true
+  try {
+    await adminLessonService.retryAudio(selectedLesson.value.id)
+    toast.success('Đã yêu cầu tạo lại audio cho các từ bị lỗi.')
+    const response = await adminLessonService.getDetail(selectedLesson.value.id)
+    selectedLesson.value = response.data || selectedLesson.value
+  } catch (error) {
+    toast.error(messageFrom(error))
+  } finally {
+    saving.value = false
+  }
+}
+
+function audioStatusBadge(status) {
+  const map = {
+    pending: { text: 'Chờ tạo', cls: 'bg-slate-100 text-slate-600' },
+    generating: { text: 'Đang tạo', cls: 'bg-blue-50 text-blue-700' },
+    ready: { text: 'Sẵn sàng', cls: 'bg-emerald-50 text-emerald-700' },
+    failed: { text: 'Lỗi', cls: 'bg-rose-50 text-rose-700' },
+  }
+  return map[status] || map.pending
+}
+
+function approvalStatusBadge(status) {
+  const map = {
+    pending: { text: 'Chờ duyệt', cls: 'bg-amber-50 text-amber-700' },
+    approved: { text: 'Đã duyệt', cls: 'bg-emerald-50 text-emerald-700' },
+    rejected: { text: 'Từ chối', cls: 'bg-rose-50 text-rose-700' },
+  }
+  return map[status] || map.pending
+}
+
+const vocabApprovalBadge = approvalStatusBadge
+
+function levelLabel(value) {
+  return { BEGINNER: 'Cơ bản', INTERMEDIATE: 'Trung bình', ADVANCED: 'Nâng cao' }[value] || value
+}
+
+function formatDate(value) {
+  return value ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
+}
+
+const hasFailedAudio = computed(() =>
+  selectedLesson.value?.vocabulary?.some((v) => v.audio_status === 'failed')
+)
+
+async function approveVocabulary(vocab) {
+  if (!selectedLesson.value) return
+  try {
+    await adminLessonService.approveVocabulary(selectedLesson.value.id, vocab.id)
+    toast.success(`Đã phê duyệt từ vựng "${vocab.word}".`)
+    // Reload detail
+    const response = await adminLessonService.getDetail(selectedLesson.value.id)
+    selectedLesson.value = response.data || selectedLesson.value
+  } catch (error) {
+    toast.error(messageFrom(error))
+  }
+}
+
+const rejectingVocab = ref(null)
+const vocabRejectionReason = ref('')
+
+function openRejectVocab(vocab) {
+  rejectingVocab.value = vocab
+  vocabRejectionReason.value = ''
+  dialog.value = 'reject-vocab'
+}
+
+async function confirmRejectVocab() {
+  if (!selectedLesson.value || !rejectingVocab.value || !vocabRejectionReason.value.trim()) return
+  saving.value = true
+  try {
+    await adminLessonService.rejectVocabulary(selectedLesson.value.id, rejectingVocab.value.id, vocabRejectionReason.value.trim())
+    toast.success(`Đã từ chối từ vựng "${rejectingVocab.value.word}".`)
+    dialog.value = 'preview'
+    const response = await adminLessonService.getDetail(selectedLesson.value.id)
+    selectedLesson.value = response.data || selectedLesson.value
+  } catch (error) {
+    toast.error(messageFrom(error))
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(loadLessons)
 </script>
 
 <template>
-  <AdminPageShell title="Kiểm duyệt bài học" description="Xem trước nội dung giáo viên gửi, sau đó phê duyệt hoặc phản hồi để chỉnh sửa.">
-    <div class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-      <div><p class="font-semibold text-slate-700">Danh sách nội dung</p><p class="mt-1 text-xs text-slate-400">{{ filteredLessons.length }} bài học phù hợp bộ lọc</p></div>
-      <label class="flex items-center gap-2 text-sm text-slate-500"><span>Trạng thái</span><select v-model="statusFilter" class="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700"><option value="">Tất cả</option><option value="Draft">Bản nháp</option><option value="Pending">Chờ duyệt</option><option value="Approved">Đã phê duyệt</option><option value="Rejected">Từ chối</option></select></label>
-    </div>
+  <AdminPageShell title="Kiểm duyệt bài học" description="Xem trước nội dung Expert gửi, sau đó phê duyệt hoặc từ chối kèm lý do.">
     <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div class="overflow-x-auto"><table class="w-full min-w-[820px] text-left text-sm">
-        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3.5">Bài học</th><th class="px-4 py-3.5">Giáo viên</th><th class="px-4 py-3.5">Chủ đề</th><th class="px-4 py-3.5">Ngày gửi</th><th class="px-4 py-3.5">Trạng thái</th><th class="px-5 py-3.5 text-right">Thao tác</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">
-          <tr v-for="lesson in filteredLessons" :key="lesson.id" class="hover:bg-slate-50/70">
-            <td class="px-5 py-4"><div class="flex items-center gap-3"><span class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-xl">{{ lesson.image }}</span><span class="font-semibold text-slate-700">{{ lesson.title }}</span></div></td>
-            <td class="whitespace-nowrap px-4 py-4 text-slate-600">{{ lesson.teacher }}</td><td class="px-4 py-4"><span class="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">{{ lesson.topic }}</span></td>
-            <td class="whitespace-nowrap px-4 py-4 text-slate-500">{{ formatDate(lesson.submittedAt) }}</td><td class="px-4 py-4"><AdminBadge :status="lesson.status" /></td>
-            <td class="px-5 py-4"><div class="flex justify-end gap-1"><button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700" title="Xem trước nội dung" @click="selectedLesson = lesson; dialog = 'preview'"><AdminIcon name="eye" :size="17" /></button><template v-if="lesson.status === 'Pending'"><button type="button" class="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50" title="Phê duyệt" @click="approveLesson(lesson)"><AdminIcon name="check" :size="18" /></button><button type="button" class="rounded-lg p-2 text-rose-600 hover:bg-rose-50" title="Từ chối" @click="selectedLesson = lesson; rejectionReason = ''; dialog = 'reject'"><AdminIcon name="close" :size="18" /></button></template></div></td>
-          </tr>
-          <tr v-if="!filteredLessons.length"><td colspan="6" class="px-5 py-14 text-center text-sm text-slate-400">Không có bài học phù hợp với trạng thái này.</td></tr>
-        </tbody>
-      </table></div>
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div>
+          <h2 class="font-bold text-slate-800">{{ listTitle }}</h2>
+          <p class="mt-1 text-xs text-slate-500">{{ pagination?.total || 0 }} bài học</p>
+        </div>
+        <input
+          v-model="emailFilter"
+          type="search"
+          placeholder="Tìm theo email Expert..."
+          class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-400 sm:w-72"
+          @input="onEmailInput"
+        />
+      </div>
+      <div class="flex flex-wrap gap-2 border-b border-slate-100 px-5 py-3">
+        <button
+          v-for="tab in statusTabs"
+          :key="tab.value"
+          type="button"
+          class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition"
+          :class="statusFilter === tab.value ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+          @click="changeStatus(tab.value)"
+        >
+          {{ tab.label }}
+          <span v-if="tab.value === 'pending' && adminLessonStore.pendingCount > 0" class="rounded-full bg-rose-500 px-1.5 text-[11px] text-white">{{ adminLessonStore.pendingCount }}</span>
+        </button>
+      </div>
+
+      <div v-if="errorMessage" role="alert" class="mx-5 my-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <span>{{ errorMessage }}</span>
+        <button type="button" class="font-semibold underline" @click="loadLessons">Thử lại</button>
+      </div>
+
+      <div v-if="loading" class="space-y-3 p-5">
+        <div v-for="i in 5" :key="i" class="h-14 animate-pulse rounded-xl bg-slate-100"></div>
+      </div>
+
+      <div v-else-if="!lessons.length && !errorMessage" class="px-5 py-16 text-center">
+        <AdminIcon name="check" :size="28" class="mx-auto text-slate-300" />
+        <p class="mt-3 font-semibold text-slate-600">Không có bài học nào phù hợp</p>
+        <p class="mt-1 text-sm text-slate-400">Thử đổi bộ lọc trạng thái hoặc email.</p>
+      </div>
+
+      <div v-else class="overflow-x-auto">
+        <table class="w-full min-w-[900px] text-left text-sm">
+          <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <tr>
+              <th class="px-5 py-3.5">Bài học</th>
+              <th class="px-4 py-3.5">Danh mục</th>
+              <th class="px-4 py-3.5">Expert</th>
+              <th class="px-4 py-3.5">Mức độ</th>
+              <th class="px-4 py-3.5">Trạng thái</th>
+              <th class="px-4 py-3.5">Ngày tạo</th>
+              <th class="px-5 py-3.5 text-right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="lesson in lessons" :key="lesson.id" class="hover:bg-slate-50/70">
+              <td class="px-5 py-4">
+                <div class="flex items-center gap-3">
+                  <img v-if="lesson.image" :src="lesson.image" :alt="lesson.title" class="h-10 w-10 rounded-lg object-cover" />
+                  <span v-else class="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-500"><AdminIcon name="book" :size="18" /></span>
+                  <div class="max-w-[220px]">
+                    <p class="truncate font-semibold text-slate-800">{{ lesson.title }}</p>
+                    <p class="line-clamp-1 text-xs text-slate-400">{{ lesson.description || 'Chưa có mô tả.' }}</p>
+                  </div>
+                </div>
+              </td>
+              <td class="px-4 py-4 text-slate-600">{{ lesson.category_name || '—' }}</td>
+              <td class="px-4 py-4 text-slate-600">
+                <p>{{ lesson.creator_name || '—' }}</p>
+                <p v-if="lesson.creator_email" class="text-xs text-slate-400">{{ lesson.creator_email }}</p>
+              </td>
+              <td class="px-4 py-4"><span class="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">{{ levelLabel(lesson.level) }}</span></td>
+              <td class="px-4 py-4">
+                <span class="rounded-lg px-2.5 py-1 text-xs font-semibold" :class="approvalStatusBadge(lesson.approval_status).cls">
+                  {{ approvalStatusBadge(lesson.approval_status).text }}
+                </span>
+              </td>
+              <td class="whitespace-nowrap px-4 py-4 text-slate-500">{{ formatDate(lesson.created_at) }}</td>
+              <td class="px-5 py-4">
+                <div class="flex justify-end gap-1">
+                  <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700" title="Xem chi tiết" @click="openDetail(lesson)">
+                    <AdminIcon name="eye" :size="17" />
+                  </button>
+                  <template v-if="lesson.approval_status === 'pending'">
+                    <button type="button" class="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50" title="Phê duyệt" @click="approveLesson(lesson)">
+                      <AdminIcon name="check" :size="18" />
+                    </button>
+                    <button type="button" class="rounded-lg p-2 text-rose-600 hover:bg-rose-50" title="Từ chối" @click="selectedLesson = lesson; rejectionReason = ''; dialog = 'reject'">
+                      <AdminIcon name="close" :size="18" />
+                    </button>
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer v-if="pagination && pagination.total_pages > 1" class="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-sm">
+        <span class="text-slate-500">Trang {{ pagination.current_page }} / {{ pagination.total_pages }}</span>
+        <div class="flex gap-2">
+          <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40" :disabled="!pagination.has_prev" @click="skip = Math.max(0, skip - limit); loadLessons()">Trước</button>
+          <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40" :disabled="!pagination.has_next" @click="skip += limit; loadLessons()">Sau</button>
+        </div>
+      </footer>
     </div>
 
-    <AdminModal :model-value="dialog === 'preview'" title="Xem trước bài học" size="max-w-2xl" @update:model-value="dialog = ''">
-      <div v-if="selectedLesson" class="space-y-5">
-        <div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-xs font-semibold uppercase tracking-wide text-admin-cta">{{ selectedLesson.topic }}</p><h3 class="mt-1 text-xl font-extrabold text-slate-800">{{ selectedLesson.title }}</h3><p class="mt-1 text-sm text-slate-500">Giáo viên {{ selectedLesson.teacher }} · {{ formatDate(selectedLesson.submittedAt) }}</p></div><AdminBadge :status="selectedLesson.status" /></div>
-        <div class="flex min-h-36 items-center justify-center rounded-2xl bg-amber-50 text-6xl">{{ selectedLesson.image }}</div>
-        <div><h4 class="text-sm font-bold text-slate-700">Mô tả</h4><p class="mt-1 text-sm leading-6 text-slate-500">{{ selectedLesson.description }}</p></div>
-        <div><h4 class="text-sm font-bold text-slate-700">Từ vựng / âm cần luyện</h4><div class="mt-2 flex flex-wrap gap-2"><span v-for="word in selectedLesson.vocabulary" :key="word" class="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700">{{ word }}</span></div></div>
-        <div class="rounded-xl border border-slate-100 p-4"><h4 class="text-sm font-bold text-slate-700">Hướng dẫn phát âm</h4><p class="mt-1 text-sm leading-6 text-slate-500">{{ selectedLesson.guide }}</p><p class="mt-3 text-xs text-slate-400">{{ selectedLesson.audio }}</p></div>
-        <p v-if="selectedLesson.note" class="rounded-xl bg-rose-50 p-3 text-sm text-rose-700"><strong>Ghi chú:</strong> {{ selectedLesson.note }}</p>
+    <!-- Detail modal -->
+    <AdminModal :model-value="dialog === 'preview'" title="Chi tiết bài học" size="max-w-5xl" @update:model-value="dialog = ''">
+      <div v-if="detailLoading" class="space-y-3 py-6">
+        <div v-for="i in 4" :key="i" class="h-10 animate-pulse rounded-xl bg-slate-100"></div>
       </div>
-      <template #actions><button type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600" @click="dialog = ''">Đóng</button><template v-if="selectedLesson?.status === 'Pending'"><button type="button" class="rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-700" @click="rejectionReason = ''; dialog = 'reject'">Từ chối</button><button type="button" class="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700" @click="approveLesson(selectedLesson)">Phê duyệt</button></template></template>
+      <div v-else-if="selectedLesson" class="space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-blue-600">{{ selectedLesson.category_name || '—' }}</p>
+            <h3 class="mt-1 text-xl font-extrabold text-slate-800">{{ selectedLesson.title }}</h3>
+            <p class="mt-1 text-sm text-slate-500">Expert: {{ selectedLesson.creator_name || '—' }} · {{ formatDate(selectedLesson.created_at) }}</p>
+          </div>
+          <span class="rounded-lg px-3 py-1.5 text-sm font-semibold" :class="approvalStatusBadge(selectedLesson.approval_status).cls">
+            {{ approvalStatusBadge(selectedLesson.approval_status).text }}
+          </span>
+        </div>
+        <div v-if="selectedLesson.image">
+          <img :src="selectedLesson.image" :alt="selectedLesson.title" class="max-h-48 w-full rounded-xl object-cover" />
+        </div>
+        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div class="rounded-xl bg-slate-50 px-3 py-2.5">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Mức độ</dt>
+            <dd class="mt-1 text-sm font-semibold text-slate-700">{{ levelLabel(selectedLesson.level) }}</dd>
+          </div>
+          <div class="rounded-xl bg-slate-50 px-3 py-2.5">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Thứ tự</dt>
+            <dd class="mt-1 text-sm font-semibold text-slate-700">{{ selectedLesson.order ?? '—' }}</dd>
+          </div>
+          <div class="rounded-xl bg-slate-50 px-3 py-2.5">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Xuất bản</dt>
+            <dd class="mt-1 text-sm font-semibold text-slate-700">{{ selectedLesson.is_published ? 'Có' : 'Không' }}</dd>
+          </div>
+          <div class="rounded-xl bg-slate-50 px-3 py-2.5">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Kích hoạt</dt>
+            <dd class="mt-1 text-sm font-semibold text-slate-700">{{ selectedLesson.is_active ? 'Đang hoạt động' : 'Chưa kích hoạt' }}</dd>
+          </div>
+          <div class="rounded-xl bg-slate-50 px-3 py-2.5">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Cập nhật</dt>
+            <dd class="mt-1 text-sm font-semibold text-slate-700">{{ formatDate(selectedLesson.updated_at) }}</dd>
+          </div>
+          <div class="rounded-xl bg-slate-50 px-3 py-2.5">
+            <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Duyệt lúc</dt>
+            <dd class="mt-1 text-sm font-semibold text-slate-700">{{ formatDate(selectedLesson.approved_at) }}</dd>
+          </div>
+        </dl>
+        <div>
+          <h4 class="text-sm font-bold text-slate-700">Mô tả</h4>
+          <p class="mt-1 text-sm leading-6 text-slate-500">{{ selectedLesson.description || 'Chưa có mô tả.' }}</p>
+        </div>
+        <div v-if="selectedLesson.rejection_reason" class="rounded-xl border border-rose-200 bg-rose-50 p-3">
+          <h4 class="text-sm font-bold text-rose-700">Lý do từ chối trước đó</h4>
+          <p class="mt-1 text-sm text-rose-600">{{ selectedLesson.rejection_reason }}</p>
+        </div>
+        <div v-if="selectedLesson.vocabulary?.length">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-bold text-slate-700">Từ vựng ({{ selectedLesson.vocabulary.length }} từ)</h4>
+            <button v-if="hasFailedAudio" type="button" class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" :disabled="saving" @click="retryAudio">
+              {{ saving ? 'Đang tạo lại…' : 'Tạo lại audio bị lỗi' }}
+            </button>
+          </div>
+          <div class="mt-2 overflow-hidden rounded-xl border border-slate-200">
+            <table class="w-full text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                <tr>
+                  <th class="px-4 py-2.5 text-left">Từ</th>
+                  <th class="px-4 py-2.5 text-left">Phiên âm</th>
+                  <th class="px-4 py-2.5 text-left">Ảnh</th>
+                  <th class="px-4 py-2.5 text-left">Audio</th>
+                  <th class="px-4 py-2.5 text-left">Thứ tự</th>
+                  <th class="px-4 py-2.5 text-left">Duyệt từ vựng</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="vocab in selectedLesson.vocabulary" :key="vocab.id">
+                  <td class="px-4 py-2.5 font-semibold text-slate-800">
+                    <p>{{ vocab.word }}</p>
+                    <p class="mt-0.5 text-xs font-normal text-slate-400">Tạo {{ formatDate(vocab.created_at) }}</p>
+                  </td>
+                  <td class="px-4 py-2.5 text-slate-500 font-mono text-xs">{{ vocab.pronunciation || '—' }}</td>
+                  <td class="px-4 py-2.5">
+                    <img v-if="vocab.image_url" :src="vocab.image_url" :alt="vocab.word" class="h-10 w-10 rounded-lg object-cover" />
+                    <span v-else class="text-xs text-slate-400">—</span>
+                  </td>
+                  <td class="px-4 py-2.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="rounded-lg px-2 py-0.5 text-xs font-semibold" :class="audioStatusBadge(vocab.audio_status).cls">
+                        {{ audioStatusBadge(vocab.audio_status).text }}
+                      </span>
+                      <span v-if="vocab.tts_provider" class="text-xs text-slate-400">{{ vocab.tts_provider }}</span>
+                      <audio v-if="vocab.audio_status === 'ready' && vocab.audio_url" controls :src="vocab.audio_url" class="h-7 w-32" preload="none"></audio>
+                    </div>
+                    <p v-if="vocab.audio_generated_at" class="mt-1 text-xs text-slate-400">Tạo audio {{ formatDate(vocab.audio_generated_at) }}</p>
+                    <p v-if="vocab.audio_error" class="mt-1 max-w-[220px] text-xs text-rose-600">{{ vocab.audio_error }}</p>
+                  </td>
+                  <td class="px-4 py-2.5 text-slate-500">{{ vocab.order }}</td>
+                  <td class="px-4 py-2.5">
+                    <div class="flex items-center gap-1.5">
+                      <span
+                        class="rounded-lg px-2 py-0.5 text-xs font-semibold"
+                        :class="vocabApprovalBadge(vocab.approval_status).cls"
+                      >
+                        {{ vocabApprovalBadge(vocab.approval_status).text }}
+                      </span>
+                      <button
+                        v-if="vocab.approval_status !== 'approved'"
+                        type="button"
+                        class="rounded px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                        @click="approveVocabulary(vocab)"
+                      >Duyệt</button>
+                      <button
+                        v-if="vocab.approval_status !== 'rejected'"
+                        type="button"
+                        class="rounded px-2 py-0.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                        @click="openRejectVocab(vocab)"
+                      >Từ chối</button>
+                    </div>
+                    <p v-if="vocab.approval_status === 'rejected' && vocab.rejection_reason" class="mt-0.5 max-w-[200px] truncate text-xs text-rose-500" :title="vocab.rejection_reason">{{ vocab.rejection_reason }}</p>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p v-else class="text-sm text-slate-400">Bài học này chưa có từ vựng.</p>
+      </div>
+      <p v-else class="py-8 text-center text-sm text-slate-400">Không tải được chi tiết bài học.</p>
+      <template #actions>
+        <button type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600" @click="dialog = ''">Đóng</button>
+        <template v-if="selectedLesson?.approval_status === 'pending'">
+          <button type="button" class="rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50" @click="rejectionReason = ''; dialog = 'reject'">Từ chối</button>
+          <button type="button" class="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700" :disabled="saving" @click="approveLesson(selectedLesson)">Phê duyệt</button>
+        </template>
+      </template>
     </AdminModal>
-    <AdminModal :model-value="dialog === 'reject'" title="Từ chối bài học" @update:model-value="dialog = ''" @submit="rejectLesson">
-      <p class="mb-3 text-sm text-slate-600">Ghi chú để giáo viên chỉnh sửa bài <strong>{{ selectedLesson?.title }}</strong>.</p><textarea v-model.trim="rejectionReason" required rows="4" class="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-admin-cta" placeholder="Nêu rõ nội dung cần bổ sung hoặc chỉnh sửa..." />
-      <template #actions><button type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold" @click="dialog = ''">Hủy</button><button type="submit" class="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white">Xác nhận từ chối</button></template>
+
+    <!-- Reject lesson modal -->
+    <AdminModal :model-value="dialog === 'reject'" title="Từ chối bài học" @update:model-value="dialog = ''">
+      <p class="mb-3 text-sm text-slate-600">Nhập lý do từ chối bài học <strong>{{ selectedLesson?.title }}</strong> để Expert chỉnh sửa lại.</p>
+      <textarea v-model.trim="rejectionReason" required rows="4" class="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500" placeholder="Nêu rõ nội dung cần bổ sung hoặc chỉnh sửa..." />
+      <template #actions>
+        <button type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold" @click="dialog = ''">Hủy</button>
+        <button type="button" class="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" :disabled="saving || !rejectionReason.trim()" @click="rejectLesson">{{ saving ? 'Đang lưu…' : 'Xác nhận từ chối' }}</button>
+      </template>
+    </AdminModal>
+
+    <!-- Reject vocabulary modal -->
+    <AdminModal :model-value="dialog === 'reject-vocab'" title="Từ chối từ vựng" @update:model-value="dialog = 'preview'">
+      <p class="mb-3 text-sm text-slate-600">Nhập lý do từ chối từ vựng <strong>{{ rejectingVocab?.word }}</strong>. Expert sẽ thấy lý do này và có thể chỉnh sửa lại.</p>
+      <textarea v-model.trim="vocabRejectionReason" required rows="3" class="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500" placeholder="Nêu lý do để Expert sửa lại từ vựng này..." />
+      <template #actions>
+        <button type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold" @click="dialog = 'preview'">Hủy</button>
+        <button type="button" class="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" :disabled="saving || !vocabRejectionReason.trim()" @click="confirmRejectVocab">{{ saving ? 'Đang lưu…' : 'Xác nhận từ chối' }}</button>
+      </template>
     </AdminModal>
   </AdminPageShell>
 </template>

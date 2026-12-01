@@ -141,8 +141,8 @@ async function deleteCategory(category) {
 
 function openVocabulary(category) {
   router.push({
-    name: 'ExpertCategoryVocabularies',
-    params: { categoryId: category.id },
+    name: 'ExpertVocabulary',
+    query: { category_id: category.id },
   })
 }
 
@@ -201,7 +201,7 @@ onBeforeUnmount(clearPreview)
           </div>
           <div class="flex flex-wrap gap-2 sm:justify-end">
             <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-100 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50" @click="openVocabulary(category)">
-              <AdminIcon name="book" :size="15" /> Danh sách từ vựng
+              <AdminIcon name="book" :size="15" /> Xem bài học & Từ vựng
             </button>
             <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-700" :aria-label="`Sửa ${category.name}`" @click="openEdit(category)"><AdminIcon name="edit" :size="17" /></button>
             <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" :aria-label="`Xóa ${category.name}`" @click="deleteCategory(category)"><AdminIcon name="delete" :size="17" /></button>

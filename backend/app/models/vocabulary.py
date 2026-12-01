@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -21,8 +21,17 @@ class Vocabulary(Base):
     word = Column(String(200), nullable=False)
     pronunciation = Column(String(200), nullable=True)
     image_url = Column(String(500), nullable=True)
-    audio_url = Column(String(500), nullable=True)
+    # Managed audio fields (replaces bare audio_url)
+    audio_status = Column(String(20), nullable=False, default="pending")  # pending | generating | ready | failed
+    audio_object_key = Column(String(500), nullable=True)
+    audio_error = Column(Text, nullable=True)
+    audio_generated_at = Column(DateTime, nullable=True)
     order = Column(Integer, nullable=True, default=0)
+    # TTS provider that produced the current audio (e.g. "gtts", "mock")
+    tts_provider = Column(String(50), nullable=True)
+    # Approval workflow fields (mirrors Lesson approval)
+    approval_status = Column(String(20), nullable=False, default="pending")  # pending | approved | rejected
+    rejection_reason = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
     lesson = relationship("Lesson", back_populates="vocabulary")

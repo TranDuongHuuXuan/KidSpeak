@@ -31,6 +31,10 @@ class LessonCategoryNotFoundError(Exception):
     pass
 
 
+class LessonAccessDeniedError(Exception):
+    pass
+
+
 class LessonService:
     def __init__(self, repository=LessonRepository, media=media_storage_service):
         self.repository = repository
@@ -73,14 +77,46 @@ class LessonService:
             "category_name": lesson.category.name if lesson.category else None,
             "created_by": lesson.creator_id,
             "creator_name": lesson.creator.full_name if lesson.creator else None,
+            "creator_email": lesson.creator.email if lesson.creator else None,
             "title": lesson.title,
             "description": lesson.description,
             "level": lesson.level,
             "order": lesson.order or 0,
             "image": self._image_url(lesson.image),
             "is_published": lesson.is_published,
+            "is_active": lesson.is_active,
+            "approval_status": lesson.approval_status,
+            "rejection_reason": lesson.rejection_reason,
+            "approved_at": lesson.approved_at,
             "created_at": lesson.created_at,
             "updated_at": lesson.updated_at,
+        }
+
+    def _vocab_data(self, vocab) -> dict:
+        """Return a VocabularyResponse-compatible dict for a Vocabulary instance."""
+        audio_url = None
+        if vocab.audio_status == "ready" and vocab.audio_object_key:
+            try:
+                audio_url = self.media.get_file_url(vocab.audio_object_key)
+            except Exception:
+                logger.exception(
+                    "Could not generate audio URL for vocabulary id=%s", vocab.id
+                )
+        return {
+            "id": vocab.id,
+            "lesson_id": vocab.lesson_id,
+            "word": vocab.word,
+            "pronunciation": vocab.pronunciation,
+            "image_url": vocab.image_url,
+            "audio_status": vocab.audio_status,
+            "audio_url": audio_url,
+            "audio_error": vocab.audio_error,
+            "audio_generated_at": vocab.audio_generated_at,
+            "tts_provider": getattr(vocab, "tts_provider", None),
+            "order": vocab.order or 0,
+            "approval_status": vocab.approval_status or "pending",
+            "rejection_reason": vocab.rejection_reason,
+            "created_at": vocab.created_at,
         }
 
     @staticmethod
@@ -209,6 +245,7 @@ class LessonService:
         level: str | None,
         is_published: bool | None,
         search: str | None,
+        creator_id: int | None = None,
     ):
         lessons, total = self.repository.list_lessons(
             db,
@@ -218,6 +255,7 @@ class LessonService:
             level=level,
             is_published=is_published,
             search=search,
+            creator_id=creator_id,
         )
         return [self._lesson_data(item) for item in lessons], self.pagination(
             skip, limit, total
@@ -228,6 +266,21 @@ class LessonService:
         if not lesson:
             raise LessonNotFoundError("Không tìm thấy bài học.")
         return self._lesson_data(lesson)
+
+    def get_lesson_detail(self, db: Session, lesson_id: int) -> dict:
+        """Return full lesson data including vocabulary list."""
+        lesson = self.repository.get_lesson_with_vocab(db, lesson_id)
+        if not lesson:
+            raise LessonNotFoundError("Không tìm thấy bài học.")
+        data = self._lesson_data(lesson)
+        data["vocabulary"] = [self._vocab_data(v) for v in lesson.vocabulary]
+        return data
+
+    def list_pending_approval(self, db: Session, skip: int, limit: int):
+        lessons, total = self.repository.list_lessons_pending_approval(db, skip, limit)
+        return [self._lesson_data(item) for item in lessons], self.pagination(
+            skip, limit, total
+        )
 
     async def create_lesson(
         self,
@@ -252,6 +305,8 @@ class LessonService:
             order=data.order,
             image=object_key,
             is_published=data.is_published,
+            approval_status="pending",
+            is_active=False,
         )
         try:
             lesson = self.repository.create_lesson(db, lesson)
@@ -297,6 +352,32 @@ class LessonService:
             self._safe_delete_image(self.media, old_image, "lessons/")
         return self._lesson_data(lesson)
 
+    def resubmit_lesson(self, db: Session, lesson_id: int, current_user) -> dict:
+        """Expert gửi duyệt lại toàn bộ bài học bị từ chối: rejected → pending.
+
+        Tái sử dụng trạng thái 'pending' có sẵn để bài học quay lại hàng đợi
+        duyệt của Admin. Không thay đổi trạng thái duyệt của từ vựng.
+        """
+        lesson = self.repository.get_lesson(db, lesson_id)
+        if not lesson:
+            raise LessonNotFoundError("Không tìm thấy bài học.")
+        role_name = current_user.role.name.upper() if current_user.role else ""
+        if role_name != "ADMIN" and lesson.creator_id != current_user.id:
+            raise LessonAccessDeniedError("Bạn không có quyền gửi duyệt lại bài học này.")
+        if lesson.approval_status != "rejected":
+            raise LessonConflictError("Chỉ có thể gửi duyệt lại bài học đang bị từ chối.")
+        lesson.approval_status = "pending"
+        lesson.is_active = False
+        lesson.approved_at = None
+        lesson.approved_by = None
+        # Giữ rejection_reason để Admin xem lý do lần trước; sẽ được xoá khi duyệt.
+        try:
+            lesson = self.repository.save_lesson(db, lesson)
+        except Exception:
+            db.rollback()
+            raise
+        return self._lesson_data(lesson)
+
     def delete_lesson(self, db: Session, lesson_id: int) -> None:
         lesson = self.repository.get_lesson(db, lesson_id)
         if not lesson:
@@ -308,6 +389,24 @@ class LessonService:
         image = lesson.image
         self.repository.delete_lesson(db, lesson)
         self._safe_delete_image(self.media, image, "lessons/")
+
+    async def list_active_lessons(
+        self,
+        db: Session,
+        *,
+        skip: int,
+        limit: int,
+        category_id,
+        level,
+        search,
+    ):
+        """Return only approved + active lessons for student-facing endpoints."""
+        lessons, total = self.repository.list_lessons_for_student(
+            db, skip, limit, category_id=category_id, level=level, search=search
+        )
+        return [self._lesson_data(item) for item in lessons], self.pagination(
+            skip, limit, total
+        )
 
 
 lesson_service = LessonService()

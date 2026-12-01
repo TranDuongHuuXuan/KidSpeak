@@ -30,6 +30,16 @@ class Lesson(Base):
     level = Column(String(50), nullable=True)
     order = Column(Integer, nullable=True, default=0)
     is_published = Column(Boolean, nullable=False, default=True)
+    # Approval workflow fields
+    approval_status = Column(String(20), nullable=False, default="pending")  # pending | approved | rejected
+    rejection_reason = Column(Text, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=False)
+    approved_at = Column(DateTime, nullable=True)
+    approved_by = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(
         DateTime,
@@ -39,7 +49,8 @@ class Lesson(Base):
     )
 
     category = relationship("LessonCategory", back_populates="lessons")
-    creator = relationship("User", back_populates="lessons")
+    creator = relationship("User", foreign_keys=[creator_id], back_populates="lessons")
+    approver = relationship("User", foreign_keys=[approved_by])
     vocabulary = relationship(
         "Vocabulary",
         back_populates="lesson",

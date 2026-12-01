@@ -1,16 +1,31 @@
 <script setup>
+import { onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminIcon from './AdminIcon.vue'
 import logo from '../../assets/logo_project.png'
 import { authStore } from '../../stores/authStore'
+import { adminLessonStore } from '../../stores/adminLessonStore'
 
 defineProps({ mobileOpen: { type: Boolean, default: false } })
 const emit = defineEmits(['navigate', 'close'])
 const router = useRouter()
 
+// Badge số bài chờ duyệt: tải khi mở sidebar và làm mới mỗi 60s
+let badgeTimer = null
+onMounted(() => {
+  adminLessonStore.refreshPendingCount()
+  badgeTimer = setInterval(() => adminLessonStore.refreshPendingCount(), 60000)
+})
+onUnmounted(() => clearInterval(badgeTimer))
+
+function badgeFor(link) {
+  return link.name === 'AdminLessons' ? adminLessonStore.pendingCount : 0
+}
+
 const links = [
   { name: 'AdminDashboard', label: 'Tổng quan', icon: 'dashboard' },
   { name: 'AdminUsers', label: 'Người dùng', icon: 'users' },
+  { name: 'AdminMessages', label: 'Tin nhắn', icon: 'message' },
   { name: 'AdminRoles', label: 'Phân quyền', icon: 'roles' },
   { name: 'AdminVerification', label: 'Xác thực giáo viên', icon: 'verify' },
   { name: 'AdminLessons', label: 'Kiểm duyệt bài học', icon: 'lessons' },
@@ -49,6 +64,11 @@ async function logout() {
       >
         <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition group-hover:bg-white group-hover:text-admin-cta"><AdminIcon :name="link.icon" :size="19" /></span>
         <span class="flex-1">{{ link.label }}</span>
+        <span
+          v-if="badgeFor(link) > 0"
+          class="min-w-[22px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[11px] font-bold leading-4 text-white"
+          :title="`${badgeFor(link)} bài học chờ duyệt`"
+        >{{ badgeFor(link) > 99 ? '99+' : badgeFor(link) }}</span>
         <AdminIcon v-if="$route.name === link.name" name="arrow" :size="16" />
       </RouterLink>
     </nav>

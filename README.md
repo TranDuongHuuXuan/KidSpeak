@@ -157,3 +157,6 @@ Yêu cầu:
 Các utility feedback dùng chung: `text-feedback-success`, `text-feedback-warning`,
 `text-feedback-error` và `text-feedback-info` (có thể dùng các tiền tố màu khác
 như `bg-` hoặc `border-`).
+
+venv\Scripts\activate
+uvicorn app.main:app --reload

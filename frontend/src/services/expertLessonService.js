@@ -65,4 +65,9 @@ export const expertLessonService = {
   async deleteLesson(lessonId) {
     return apiClient.delete(`${API_ENDPOINTS.LESSONS}/${lessonId}`)
   },
+
+  // Gửi duyệt lại toàn bộ bài học bị từ chối (rejected → pending)
+  async resubmitLesson(lessonId) {
+    return apiClient.post(`${API_ENDPOINTS.LESSONS}/${lessonId}/resubmit`)
+  },
 }

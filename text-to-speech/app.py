@@ -663,6 +663,84 @@ def generate():
 
 
 # =========================
+# BACKEND API ENDPOINT
+# Endpoint chuyên dụng cho Backend FastAPI gọi nội bộ.
+# Nhận JSON {text, speed?, spell?}, trả về WAV binary.
+# =========================
+
+@app.route("/api/tts", methods=["POST"])
+def api_tts():
+    """Endpoint cho Backend KidSpeak gọi để tạo audio từ văn bản.
+
+    Request JSON:
+        text  (str, bắt buộc): văn bản cần chuyển thành giọng nói
+        speed (str, tuỳ chọn): "normal" | "slow" — mặc định "normal"
+        spell (str, tuỳ chọn): "normal" | "spell" — mặc định "normal"
+
+    Response:
+        200: audio/wav binary
+        400: {"error": "..."} khi dữ liệu không hợp lệ
+        500: {"error": "..."} khi xảy ra lỗi xử lý
+    """
+    try:
+        data = request.get_json(silent=True) or {}
+        text = str(data.get("text", "")).strip()
+        speed = data.get("speed", "normal")
+        spell = data.get("spell", "normal")
+
+        if not text:
+            return jsonify({"error": "Văn bản không được để trống"}), 400
+        if len(text) > 4000:
+            return jsonify({"error": "Văn bản tối đa 4000 ký tự"}), 400
+        if speed not in ("normal", "slow"):
+            speed = "normal"
+        if spell not in ("normal", "spell"):
+            spell = "normal"
+
+        processed_text = process_spelling(text, spell)
+
+        tts = gTTS(text=processed_text, lang="vi", slow=(speed == "slow"))
+        mp3_buffer = BytesIO()
+        tts.write_to_fp(mp3_buffer)
+        mp3_data = mp3_buffer.getvalue()
+
+        result = subprocess.run(
+            [
+                FFMPEG_PATH,
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-i", "pipe:0",
+                "-vn", "-acodec", "pcm_s16le",
+                "-ar", "22050", "-ac", "1",
+                "-f", "wav", "pipe:1",
+            ],
+            input=mp3_data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+
+        wav_data = result.stdout
+        if not wav_data:
+            raise RuntimeError("FFmpeg không tạo được file WAV")
+
+        wav_buffer = BytesIO(wav_data)
+        wav_buffer.seek(0)
+        return send_file(
+            wav_buffer,
+            mimetype="audio/wav",
+            as_attachment=False,
+            download_name="speech.wav",
+        )
+
+    except subprocess.CalledProcessError as e:
+        print("FFmpeg Error:", e.stderr.decode("utf-8", errors="ignore"))
+        return jsonify({"error": "Lỗi chuyển đổi MP3 sang WAV"}), 500
+    except Exception as e:
+        print("API TTS Error:", str(e))
+        return jsonify({"error": "Không thể tạo giọng đọc. Vui lòng thử lại."}), 500
+
+
+# =========================
 # RUN SERVER
 # =========================
 
