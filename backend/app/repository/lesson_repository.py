@@ -1,4 +1,4 @@
-from sqlalchemy import func
+from sqlalchemy import and_, case, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.comment import Comment
@@ -167,8 +167,21 @@ class LessonRepository:
             )
         total = query.count()
         order = Lesson.created_at.asc() if status == "pending" else Lesson.created_at.desc()
+        # Bài đã duyệt có từ vựng mới/sửa đang chờ duyệt → đưa lên đầu danh sách.
+        has_pending_vocab = (
+            db.query(Vocabulary.id)
+            .filter(
+                Vocabulary.lesson_id == Lesson.id,
+                Vocabulary.approval_status == "pending",
+            )
+            .exists()
+        )
+        needs_vocab_review = case(
+            (and_(Lesson.approval_status == "approved", has_pending_vocab), 0),
+            else_=1,
+        )
         items = (
-            query.order_by(order)
+            query.order_by(needs_vocab_review, order)
             .offset(skip)
             .limit(limit)
             .all()
@@ -220,3 +233,34 @@ class LessonRepository:
             .all()
         )
         return items, total
+
+    @staticmethod
+    def count_pending_vocabularies_by_lesson(db: Session, lesson_ids: list[int]) -> dict[int, int]:
+        if not lesson_ids:
+            return {}
+
+        rows = (
+            db.query(Vocabulary.lesson_id, func.count(Vocabulary.id))
+            .join(Lesson, Lesson.id == Vocabulary.lesson_id)
+            .filter(
+                Vocabulary.lesson_id.in_(lesson_ids),
+                Vocabulary.approval_status == "pending",
+                Lesson.approval_status == "approved",
+            )
+            .group_by(Vocabulary.lesson_id)
+            .all()
+        )
+        return {lesson_id: count for lesson_id, count in rows}
+
+    @staticmethod
+    def count_lessons_with_pending_vocabularies(db: Session) -> int:
+        return (
+            db.query(func.count(func.distinct(Vocabulary.lesson_id)))
+            .join(Lesson, Lesson.id == Vocabulary.lesson_id)
+            .filter(
+                Vocabulary.approval_status == "pending",
+                Lesson.approval_status == "approved",
+            )
+            .scalar()
+            or 0
+        )
