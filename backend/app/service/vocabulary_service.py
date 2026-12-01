@@ -71,12 +71,7 @@ class VocabularyService:
             except Exception:
                 logger.exception("Could not generate image URL for vocab id=%s", vocab.id)
 
-        audio_url = None
-        if vocab.audio_status == "ready" and vocab.audio_object_key:
-            try:
-                audio_url = self.media.get_file_url(vocab.audio_object_key)
-            except Exception:
-                logger.exception("Could not generate audio URL for vocab id=%s", vocab.id)
+        from app.service.tts_service import vocabulary_audio_fields
 
         return {
             "id": vocab.id,
@@ -84,11 +79,7 @@ class VocabularyService:
             "word": vocab.word,
             "pronunciation": vocab.pronunciation,
             "image_url": image_url,
-            "audio_status": vocab.audio_status,
-            "audio_url": audio_url,
-            "audio_error": vocab.audio_error,
-            "audio_generated_at": vocab.audio_generated_at,
-            "tts_provider": getattr(vocab, "tts_provider", None),
+            **vocabulary_audio_fields(vocab, self.media),
             "order": vocab.order or 0,
             "approval_status": vocab.approval_status or "pending",
             "rejection_reason": vocab.rejection_reason,
@@ -232,7 +223,7 @@ class VocabularyService:
         word = self._validate_word(db, lesson_id, word, exclude_id=vocab_id)
 
         old_image_key = vocab.image_url
-        old_audio_key = vocab.audio_object_key
+        old_audio_keys: list[str] = []
         new_image_key: str | None = None
         if image:
             new_image_key = await self._upload_image(image, f"vocabulary-images/{lesson_id}")
@@ -252,11 +243,9 @@ class VocabularyService:
 
         # Đổi chữ → audio cũ không còn đúng, đưa về "pending" để TTS tạo lại sau.
         if word_changed:
-            vocab.audio_status = "pending"
-            vocab.audio_object_key = None
-            vocab.audio_error = None
-            vocab.audio_generated_at = None
-            vocab.tts_provider = None
+            from app.service.tts_service import reset_vocabulary_audio
+
+            old_audio_keys = reset_vocabulary_audio(vocab)
 
         try:
             vocab = self.repo.save(db, vocab)
@@ -267,7 +256,7 @@ class VocabularyService:
 
         if old_image_key and old_image_key != vocab.image_url:
             self._safe_delete(self.media, old_image_key)
-        if word_changed and old_audio_key:
+        for old_audio_key in old_audio_keys:
             self._safe_delete(self.media, old_audio_key)
 
         return self._vocab_data(vocab)
@@ -283,10 +272,15 @@ class VocabularyService:
         vocab = self._get_vocab_in_lesson(db, lesson_id, vocab_id)
 
         image_key = vocab.image_url
-        audio_key = vocab.audio_object_key
+        audio_keys = {
+            vocab.audio_object_key,
+            vocab.spelling_audio_object_key,
+            vocab.normal_audio_object_key,
+        } - {None}
         self.repo.delete(db, vocab)
         self._safe_delete(self.media, image_key)
-        self._safe_delete(self.media, audio_key)
+        for audio_key in audio_keys:
+            self._safe_delete(self.media, audio_key)
 
     async def retry_audio(
         self,
@@ -294,11 +288,15 @@ class VocabularyService:
         lesson_id: int,
         vocab_id: int,
         current_user: User,
+        audio_type: str | None = None,
     ) -> dict:
+        """Expert tạo lại audio chưa ready; audio_type = spelling | normal để retry riêng."""
         self._get_lesson_owned_by(db, lesson_id, current_user)
         vocab = self._get_vocab_in_lesson(db, lesson_id, vocab_id)
-        from app.service.tts_service import tts_service
-        await tts_service._generate_one(db, vocab)
+        from app.service.tts_service import AUDIO_TYPES, tts_service
+        if audio_type is not None and audio_type not in AUDIO_TYPES:
+            raise ValueError("Loại audio phải là 'spelling' hoặc 'normal'.")
+        await tts_service._generate_one(db, vocab, [audio_type] if audio_type else None)
         vocab = self.repo.get(db, vocab_id)
         return self._vocab_data(vocab)
 

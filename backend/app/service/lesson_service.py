@@ -94,25 +94,15 @@ class LessonService:
 
     def _vocab_data(self, vocab) -> dict:
         """Return a VocabularyResponse-compatible dict for a Vocabulary instance."""
-        audio_url = None
-        if vocab.audio_status == "ready" and vocab.audio_object_key:
-            try:
-                audio_url = self.media.get_file_url(vocab.audio_object_key)
-            except Exception:
-                logger.exception(
-                    "Could not generate audio URL for vocabulary id=%s", vocab.id
-                )
+        from app.service.tts_service import vocabulary_audio_fields
+
         return {
             "id": vocab.id,
             "lesson_id": vocab.lesson_id,
             "word": vocab.word,
             "pronunciation": vocab.pronunciation,
             "image_url": vocab.image_url,
-            "audio_status": vocab.audio_status,
-            "audio_url": audio_url,
-            "audio_error": vocab.audio_error,
-            "audio_generated_at": vocab.audio_generated_at,
-            "tts_provider": getattr(vocab, "tts_provider", None),
+            **vocabulary_audio_fields(vocab, self.media),
             "order": vocab.order or 0,
             "approval_status": vocab.approval_status or "pending",
             "rejection_reason": vocab.rejection_reason,

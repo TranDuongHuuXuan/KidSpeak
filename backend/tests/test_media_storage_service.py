@@ -46,7 +46,7 @@ class FakeMinio:
             raise RuntimeError("simulated storage failure")
         self.objects.pop(key, None)
 
-    def presigned_get_object(self, _bucket, key, expires):
+    def presigned_get_object(self, _bucket, key, expires, response_headers=None):
         return f"https://media.example/{key}?expires={int(expires.total_seconds())}"
 
 

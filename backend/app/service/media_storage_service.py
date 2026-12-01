@@ -221,9 +221,14 @@ class MediaStorageService:
         file: UploadFile,
         folder: str,
         media_type: MediaType,
+        object_name: str | None = None,
     ) -> dict:
+        """Upload ảnh/audio. object_name (không gồm đuôi) cho key cố định, ghi đè nếu đã có;
+        mặc định sinh tên uuid."""
         if media_type not in {"image", "audio"}:
             raise MediaValidationError("Loại media không được hỗ trợ.")
+        if object_name is not None and not re.fullmatch(r"[A-Za-z0-9_-]+", object_name):
+            raise MediaValidationError("Tên file lưu trữ không hợp lệ.")
         safe_folder = self._safe_folder(folder)
         filename = self._safe_filename(file.filename)
         extension = PurePosixPath(filename).suffix.lower()
@@ -247,7 +252,7 @@ class MediaStorageService:
             file.content_type,
             media_type,
         )
-        object_key = f"{safe_folder}/{uuid4().hex}{extension}"
+        object_key = f"{safe_folder}/{object_name or uuid4().hex}{extension}"
         metadata = {
             "media-type": media_type,
             "original-filename-b64": base64.urlsafe_b64encode(

@@ -186,11 +186,12 @@ async def retry_audio(
     lesson_id: int,
     vocab_id: int,
     request: Request,
+    audio_type: str | None = Query(None, description="spelling | normal; bỏ trống = mọi audio chưa ready"),
     db: Session = Depends(get_db),
 ):
     try:
         result = await vocabulary_service.retry_audio(
-            db, lesson_id, vocab_id, request.state.user
+            db, lesson_id, vocab_id, request.state.user, audio_type=audio_type
         )
         return DataResponse(data=result, message="Đã tạo lại audio.")
     except Exception as error:

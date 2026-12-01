@@ -22,8 +22,16 @@ class Vocabulary(Base):
     pronunciation = Column(String(200), nullable=True)
     image_url = Column(String(500), nullable=True)
     # Managed audio fields (replaces bare audio_url)
+    # audio_status / audio_object_key: trạng thái TỔNG HỢP, giữ cho tương thích ngược.
+    #   audio_status = "ready" chỉ khi cả spelling và normal đều ready;
+    #   audio_object_key luôn trỏ tới file normal.
     audio_status = Column(String(20), nullable=False, default="pending")  # pending | generating | ready | failed
     audio_object_key = Column(String(500), nullable=True)
+    # Hai loại audio độc lập (chỉ lưu object key MinIO, URL tạo khi trả về Frontend)
+    spelling_audio_status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    spelling_audio_object_key = Column(String(500), nullable=True)
+    normal_audio_status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    normal_audio_object_key = Column(String(500), nullable=True)
     audio_error = Column(Text, nullable=True)
     audio_generated_at = Column(DateTime, nullable=True)
     order = Column(Integer, nullable=True, default=0)

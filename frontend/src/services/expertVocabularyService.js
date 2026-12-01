@@ -28,7 +28,9 @@ export const expertVocabularyService = {
   remove(lessonId, vocabId) {
     return apiClient.delete(`/lessons/${lessonId}/vocabularies/${vocabId}`)
   },
-  retryAudio(lessonId, vocabId) {
-    return apiClient.post(`/lessons/${lessonId}/vocabularies/${vocabId}/retry-audio`)
+  // audioType: 'spelling' | 'normal' | undefined (mọi audio chưa sẵn sàng)
+  retryAudio(lessonId, vocabId, audioType) {
+    const params = audioType ? { audio_type: audioType } : undefined
+    return apiClient.post(`/lessons/${lessonId}/vocabularies/${vocabId}/retry-audio`, null, { params })
   },
 }
