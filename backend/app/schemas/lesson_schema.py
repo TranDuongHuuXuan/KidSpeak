@@ -56,6 +56,11 @@ class VocabularyResponse(BaseModel):
     audio_error: Optional[str]
     audio_generated_at: Optional[datetime]
     tts_provider: Optional[str] = None
+    # Hai audio độc lập; URL presigned tạo khi trả về, không lưu DB
+    spelling_audio_status: AudioStatus = "pending"
+    spelling_audio_url: Optional[str] = None
+    normal_audio_status: AudioStatus = "pending"
+    normal_audio_url: Optional[str] = None
     order: int
     # Approval workflow – mirrors Lesson approval
     approval_status: Optional[ApprovalStatus] = "pending"

@@ -176,9 +176,39 @@ function formatDate(value) {
   return value ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
 }
 
-const hasFailedAudio = computed(() =>
-  selectedLesson.value?.vocabulary?.some((v) => v.audio_status === 'failed')
-)
+// Bài đã duyệt: còn từ thiếu audio (lỗi / treo / dữ liệu cũ chưa có audio đánh vần)
+const hasFailedAudio = computed(() => {
+  const lesson = selectedLesson.value
+  if (!lesson?.vocabulary?.length) return false
+  const retryable = lesson.approval_status === 'approved'
+    ? ['failed', 'generating', 'pending']
+    : ['failed', 'generating']
+  return lesson.vocabulary.some((v) =>
+    retryable.includes(v.spelling_audio_status) || retryable.includes(v.normal_audio_status))
+})
+
+const audioKinds = [
+  { type: 'spelling', label: 'Đánh vần' },
+  { type: 'normal', label: 'Đọc thường' },
+]
+
+const retryingAudio = ref('')
+async function retryVocabularyAudio(vocab, audioType) {
+  if (!selectedLesson.value) return
+  retryingAudio.value = `${vocab.id}-${audioType}`
+  try {
+    await adminLessonService.retryVocabularyAudio(selectedLesson.value.id, vocab.id, audioType)
+    const response = await adminLessonService.getDetail(selectedLesson.value.id)
+    selectedLesson.value = response.data || selectedLesson.value
+    const updated = selectedLesson.value.vocabulary?.find((v) => v.id === vocab.id)
+    if (updated?.[`${audioType}_audio_status`] === 'ready') toast.success(`Đã tạo lại audio cho "${vocab.word}".`)
+    else toast.error(updated?.audio_error || 'Tạo lại audio chưa thành công.')
+  } catch (error) {
+    toast.error(messageFrom(error))
+  } finally {
+    retryingAudio.value = ''
+  }
+}
 
 async function approveVocabulary(vocab) {
   if (!selectedLesson.value) return
@@ -424,7 +454,7 @@ onMounted(loadLessons)
           <div class="flex items-center justify-between">
             <h4 class="text-sm font-bold text-slate-700">Từ vựng ({{ selectedLesson.vocabulary.length }} từ)</h4>
             <button v-if="hasFailedAudio" type="button" class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" :disabled="saving" @click="retryAudio">
-              {{ saving ? 'Đang tạo lại…' : 'Tạo lại audio bị lỗi' }}
+              {{ saving ? 'Đang tạo lại…' : 'Tạo audio còn thiếu' }}
             </button>
           </div>
           <div class="mt-2 overflow-hidden rounded-xl border border-slate-200">
@@ -451,12 +481,30 @@ onMounted(loadLessons)
                     <span v-else class="text-xs text-slate-400">—</span>
                   </td>
                   <td class="px-4 py-2.5">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="rounded-lg px-2 py-0.5 text-xs font-semibold" :class="audioStatusBadge(vocab.audio_status).cls">
-                        {{ audioStatusBadge(vocab.audio_status).text }}
-                      </span>
+                    <div class="flex flex-col gap-1.5">
+                      <div v-for="kind in audioKinds" :key="kind.type" class="flex flex-wrap items-center gap-2">
+                        <span class="w-[68px] text-xs font-medium text-slate-500">{{ kind.label }}</span>
+                        <span class="rounded-lg px-2 py-0.5 text-xs font-semibold" :class="audioStatusBadge(vocab[`${kind.type}_audio_status`]).cls">
+                          {{ audioStatusBadge(vocab[`${kind.type}_audio_status`]).text }}
+                        </span>
+                        <audio
+                          v-if="vocab[`${kind.type}_audio_status`] === 'ready' && vocab[`${kind.type}_audio_url`]"
+                          controls
+                          :src="vocab[`${kind.type}_audio_url`]"
+                          class="h-7 w-32"
+                          preload="none"
+                        ></audio>
+                        <button
+                          v-else-if="vocab[`${kind.type}_audio_status`] === 'failed'"
+                          type="button"
+                          class="rounded px-2 py-0.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+                          :disabled="!!retryingAudio"
+                          @click="retryVocabularyAudio(vocab, kind.type)"
+                        >
+                          {{ retryingAudio === `${vocab.id}-${kind.type}` ? 'Đang tạo…' : 'Thử lại' }}
+                        </button>
+                      </div>
                       <span v-if="vocab.tts_provider" class="text-xs text-slate-400">{{ vocab.tts_provider }}</span>
-                      <audio v-if="vocab.audio_status === 'ready' && vocab.audio_url" controls :src="vocab.audio_url" class="h-7 w-32" preload="none"></audio>
                     </div>
                     <p v-if="vocab.audio_generated_at" class="mt-1 text-xs text-slate-400">Tạo audio {{ formatDate(vocab.audio_generated_at) }}</p>
                     <p v-if="vocab.audio_error" class="mt-1 max-w-[220px] text-xs text-rose-600">{{ vocab.audio_error }}</p>

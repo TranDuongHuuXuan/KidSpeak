@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     # AI Service
     ai_service_url: str = Field(default="http://localhost:8001", alias="AI_SERVICE_URL")
 
+    # Text-to-Speech Service (thư mục text-to-speech, mặc định cổng 5000)
+    tts_service_url: str = Field(default="http://127.0.0.1:5000", alias="TTS_SERVICE_URL")
+    tts_timeout_seconds: float = Field(default=60.0, alias="TTS_TIMEOUT_SECONDS")
+    tts_max_retries: int = Field(default=2, alias="TTS_MAX_RETRIES")
+    tts_retry_backoff_seconds: float = Field(default=1.0, alias="TTS_RETRY_BACKOFF_SECONDS")
+    tts_language: str = Field(default="vi", alias="TTS_LANGUAGE")
+    tts_voice: str = Field(default="default", alias="TTS_VOICE")
+
     # Media Storage (MinIO)
     minio_endpoint: str = Field(default="localhost:9000", alias="MINIO_ENDPOINT")
     minio_root_user: str = Field(default="minioadmin", alias="MINIO_ROOT_USER")

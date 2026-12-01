@@ -28,6 +28,12 @@ export const adminLessonService = {
     return apiClient.post(`${API_ENDPOINTS.ADMIN_LESSONS}/${lessonId}/retry-audio`)
   },
 
+  // audioType: 'spelling' | 'normal' | undefined (mọi audio chưa sẵn sàng)
+  async retryVocabularyAudio(lessonId, vocabId, audioType) {
+    const params = audioType ? { audio_type: audioType } : undefined
+    return apiClient.post(`${API_ENDPOINTS.ADMIN_LESSONS}/${lessonId}/vocabularies/${vocabId}/retry-audio`, null, { params })
+  },
+
   // ── Vocabulary approval ────────────────────────────────────────────────────
 
   async approveVocabulary(lessonId, vocabId) {

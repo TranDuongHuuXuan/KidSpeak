@@ -1,12 +1,18 @@
 
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+import base64
+import json
 import subprocess
 import os
 import re
 import unicodedata
+import uuid
+import wave
 
 from flask import (
     Flask,
+    Response,
     request,
     jsonify,
     send_file,
@@ -155,134 +161,372 @@ def get_tone(word):
     return "ngang"
 
 
-def split_vietnamese_syllable(word):
-    """Tách phụ âm đầu, nguyên âm và phụ âm cuối."""
+STOP_CODAS = {"c", "ch", "p", "t"}  # vần có âm cuối này chỉ mang thanh sắc / nặng
+VOWEL_CHARS = set(VOWELS)
+ONSETS_BY_LENGTH = sorted(ONSETS, key=len, reverse=True)
 
-    word = word.lower()
-    plain_word = remove_tone(word)
 
-    onset = ""
-
-    # Tách phụ âm đầu, ưu tiên tổ hợp dài nhất
-    for item in sorted(ONSETS.keys(), key=len, reverse=True):
-        if plain_word.startswith(item):
-            onset = item
-            break
-
-    remaining = plain_word[len(onset):]
-
-    coda = ""
-
-    # Tách phụ âm cuối
-    for item in sorted(CODAS.keys(), key=len, reverse=True):
-        if remaining.endswith(item) and len(remaining) > len(item):
-            coda = item
-            break
-
-    vowel = remaining[:-len(coda)] if coda else remaining
-
-    if not vowel:
+def split_rhyme(rhyme):
+    """Tách vần thành (phần nguyên âm, âm cuối); phần nguyên âm gồm âm đệm + âm chính
+    (+ bán âm cuối i/y/o/u). Trả về None nếu không phải vần tiếng Việt hợp lệ."""
+    index = 0
+    while index < len(rhyme) and rhyme[index] in VOWEL_CHARS:
+        index += 1
+    nucleus, coda = rhyme[:index], rhyme[index:]
+    if not nucleus or (coda and coda not in CODAS):
         return None
+    return nucleus, coda
 
-    return onset, vowel, coda
 
+def split_vietnamese_syllable(word):
+    """Tách một tiếng thành (âm đầu, vần không dấu, vần có dấu).
 
-def spell_vowel(vowel):
-    """Đọc thành phần nguyên âm."""
+    Vần = âm đệm + âm chính + âm cuối, được đọc liền thành một khối khi đánh vần
+    (táo → tờ – ao – tao, không tách a – o). Trả về None nếu không phải tiếng Việt.
+    """
+    word = unicodedata.normalize("NFC", word.lower())
+    plain = remove_tone(word)  # NFC: bỏ thanh không đổi số ký tự → cắt chung chỉ số
 
-    if len(vowel) == 1:
-        return [VOWELS.get(vowel, vowel)]
+    onset = next((item for item in ONSETS_BY_LENGTH if plain.startswith(item)), "")
+    start = len(onset)
+    # "gì", "gìn": sau "gi" không còn nguyên âm → "i" thuộc vần (giờ – in – gin).
+    # "giếng": gi + iê (viết gộp) → vần "iêng" (giờ – iêng – giêng).
+    if onset == "gi" and (
+        plain[2:].startswith("ê") or not any(ch in VOWEL_CHARS for ch in plain[2:])
+    ):
+        start = 1
 
-    parts = []
-
-    for char in vowel:
-        parts.append(VOWELS.get(char, char))
-
-    parts.append(vowel)
-
-    return parts
+    rhyme, rhyme_toned = plain[start:], word[start:]
+    if split_rhyme(rhyme) is None:
+        return None
+    return onset, rhyme, rhyme_toned
 
 
 def spell_word(word):
     """Tạo chuỗi hướng dẫn đánh vần một tiếng."""
 
+    return " ".join(spell_word_steps(word))
+
+
+def spell_word_steps(word):
+    """Đánh vần một tiếng theo cách ghép âm tiếng Việt:
+
+    âm đầu → vần → tiếng không dấu → thanh → tiếng có dấu
+        cá  → cờ, a, ca, sắc, cá        hoa → hờ, oa, hoa
+        táo → tờ, ao, tao, sắc, táo     mèo → mờ, eo, meo, huyền, mèo
+    Vần có âm cuối c/ch/p/t luôn mang thanh sắc/nặng nên đọc vần kèm thanh:
+        học → hờ, ọc, học               các → cờ, ác, các
+    Tiếng không có âm đầu ghép âm chính với âm cuối:
+        ăn  → ă, nờ, ăn                 áo  → ao, sắc, áo
+    """
     parsed = split_vietnamese_syllable(word)
-
     if not parsed:
-        return word
+        return [word]
 
-    onset, vowel, coda = parsed
+    onset, rhyme, rhyme_toned = parsed
+    nucleus, coda = split_rhyme(rhyme)
+    syllable = unicodedata.normalize("NFC", word.lower())
+    base_syllable = remove_tone(syllable)
+    tone = get_tone(syllable)
 
     steps = []
-
-    # 1. Phụ âm đầu
     if onset:
-        steps.append(ONSETS.get(onset, onset))
+        steps.append(ONSETS[onset])
+        steps.append(rhyme_toned if coda in STOP_CODAS else rhyme)
+    elif coda and len(nucleus) == 1:
+        steps.extend([VOWELS[nucleus], CODAS[coda]])
 
-    # 2. Nguyên âm
-    steps.extend(spell_vowel(vowel))
+    if coda in STOP_CODAS:
+        steps.append(syllable)
+    else:
+        steps.append(base_syllable)
+        if tone != "ngang":
+            steps.extend([TONE_NAMES[tone], syllable])
 
-    # 3. Phụ âm cuối và vần
-    if coda:
-        coda_sound = CODAS.get(coda)
-
-        if coda_sound:
-            steps.append(coda_sound)
-
-        steps.append(vowel + coda)
-
-    # 4. Ghép tiếng chưa có thanh
-    base_word = remove_tone(word)
-
-    if onset:
-        steps.append(base_word)
-
-    # 5. Thanh điệu và tiếng hoàn chỉnh
-    tone = get_tone(word)
-
-    if tone != "ngang":
-        steps.append(TONE_NAMES[tone])
-        steps.append(word)
-
-    return " ".join(steps)
+    return steps
 
 
 def process_spelling(text, spell):
-
-    if spell == "normal":
-        return text
+    """Chế độ "spell" của /generate và /api/tts: dùng chung quy tắc đánh vần
+    của audio từ vựng (không đọc lặp lại nguyên câu sau khi đã đánh vần)."""
 
     if spell == "spell":
-
-        words = re.findall(
-            r"[^\W\d_]+|[^\w\s]",
-            text,
-            flags=re.UNICODE
-        )
-
-        result = []
-
-        for word in words:
-
-            if re.fullmatch(
-                r"[^\W\d_]+",
-                word,
-                flags=re.UNICODE
-            ):
-                result.append(spell_word(word))
-            else:
-                result.append(word)
-
-        # Phần 1: Đánh vần toàn bộ văn bản
-        spelling_text = " ... ".join(result)
-
-        # Phần 2: Đọc lại nguyên văn câu ban đầu
-        final_text = text
-
-        # Kết hợp hai phần
-        return spelling_text + " ... " + final_text
+        return build_vietnamese_spelling(text)
 
     return text
+
+
+# =========================
+# SPELLING TEXT CHO AUDIO TỪ VỰNG
+# Dấu phẩy giữa các bước và dấu chấm giữa các tiếng tạo khoảng ngắt rõ
+# (gTTS tách câu theo dấu câu) → phù hợp trẻ em đang học đánh vần.
+# =========================
+
+ENGLISH_LETTER_NAMES = {
+    "a": "a", "b": "b", "c": "c", "d": "d", "e": "e", "f": "f", "g": "g",
+    "h": "h", "i": "i", "j": "j", "k": "k", "l": "l", "m": "m", "n": "n",
+    "o": "o", "p": "p", "q": "q", "r": "r", "s": "s", "t": "t", "u": "u",
+    "v": "v", "w": "w", "x": "x", "y": "y", "z": "z",
+}
+
+
+def _words_of(text):
+    # NFC trước: chuỗi NFD (dấu tổ hợp) bị regex cắt mất dấu ("cá" → "ca").
+    return re.findall(r"[^\W\d_]+", unicodedata.normalize("NFC", text), flags=re.UNICODE)
+
+
+def build_vietnamese_spelling(text):
+    """Đánh vần tiếng Việt theo cách ghép âm (âm đầu, vần, thanh), không đọc từng ký tự.
+
+    "quả táo" → "quờ, a, qua, hỏi, quả. tờ, ao, tao, sắc, táo. quả táo"
+    """
+    text = unicodedata.normalize("NFC", text)
+    syllables = [", ".join(spell_word_steps(word)) for word in _words_of(text)]
+    if not syllables:
+        return text
+    if len(syllables) == 1:
+        # Bước cuối của một tiếng đã là chính tiếng đó → không đọc lặp.
+        return syllables[0]
+    # Đánh vần từng tiếng, sau đó đọc lại nguyên văn cả từ.
+    return ". ".join(syllables) + ". " + text
+
+
+def build_english_spelling(text):
+    """Tiếng Anh đánh vần bằng tên chữ cái rồi đọc cả từ: "cat" → "c, a, t. cat"."""
+    parts = []
+    for word in _words_of(text):
+        letters = [ENGLISH_LETTER_NAMES.get(ch, ch) for ch in word.lower()]
+        parts.append(", ".join(letters) + ". " + word)
+    return ". ".join(parts) if parts else text
+
+
+SPELLING_BUILDERS = {
+    "vi": build_vietnamese_spelling,
+    "en": build_english_spelling,
+}
+
+
+def build_spelling_text(text, language):
+    builder = SPELLING_BUILDERS.get(language)
+    if builder is None:
+        raise ValueError(
+            f"Chưa hỗ trợ quy tắc đánh vần cho ngôn ngữ '{language}'. "
+            "Hãy gửi kèm 'spelling_text'."
+        )
+    return builder(text)
+
+
+# =========================
+# TTS CORE (dùng chung cho mọi endpoint)
+# =========================
+
+class AudioGenerationError(Exception):
+    """Lỗi khi tổng hợp hoặc kiểm tra một file audio."""
+
+
+class AudioConversionError(AudioGenerationError):
+    """Lỗi FFmpeg khi chuyển MP3 sang WAV."""
+
+
+SUPPORTED_LANGUAGES = {"vi", "en"}
+
+# "voice" ánh xạ sang tham số tld của gTTS. "default" = giọng gTTS hiện dùng.
+VOICES = {"default": "com"}
+
+OUTPUT_FORMATS = {
+    "wav": "audio/wav",
+    "mp3": "audio/mpeg",
+}
+
+AUDIO_TYPES = ("spelling", "normal")
+
+MIN_WAV_DURATION_SECONDS = 0.2
+MIN_MP3_BYTES = 512
+
+
+def _synthesize_mp3(text, language="vi", slow=False, voice="default"):
+    tts = gTTS(text=text, lang=language, slow=slow, tld=VOICES[voice])
+    buffer = BytesIO()
+    tts.write_to_fp(buffer)
+    return buffer.getvalue()
+
+
+def _mp3_to_wav(mp3_data, tempo=1.0):
+    """MP3 → WAV mono 22050 Hz. tempo != 1 → đổi tốc độ đọc (atempo giữ nguyên cao độ)."""
+    tempo_filter = ["-filter:a", f"atempo={tempo}"] if tempo != 1.0 else []
+    try:
+        result = subprocess.run(
+            [
+                FFMPEG_PATH,
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-i", "pipe:0",
+                "-vn", *tempo_filter, "-acodec", "pcm_s16le",
+                "-ar", "22050", "-ac", "1",
+                "-f", "wav", "pipe:1",
+            ],
+            input=mp3_data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr.decode("utf-8", errors="ignore")
+        print("FFmpeg Error:", detail)
+        raise AudioConversionError("Lỗi chuyển đổi MP3 sang WAV") from error
+
+    if not result.stdout:
+        raise AudioConversionError("FFmpeg không tạo được file WAV")
+    return _fix_wav_header(result.stdout)
+
+
+def _fix_wav_header(data):
+    """FFmpeg ghi WAV ra pipe không seek được nên để kích thước RIFF/data = 0xFFFFFFFF.
+
+    Header sai khiến thời lượng sai và bị Backend (MediaStorageService) từ chối →
+    ghi lại kích thước thật.
+    """
+    if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise AudioConversionError("FFmpeg trả về dữ liệu không phải WAV")
+    fixed = bytearray(data)
+    fixed[4:8] = (len(data) - 8).to_bytes(4, "little")
+    offset = 12
+    while offset + 8 <= len(fixed):
+        chunk_id = bytes(fixed[offset:offset + 4])
+        if chunk_id == b"data":
+            fixed[offset + 4:offset + 8] = (len(fixed) - offset - 8).to_bytes(4, "little")
+            return bytes(fixed)
+        chunk_size = int.from_bytes(fixed[offset + 4:offset + 8], "little")
+        offset += 8 + chunk_size + (chunk_size & 1)
+    raise AudioConversionError("File WAV thiếu chunk 'data'")
+
+
+def _change_mp3_tempo(mp3_data, tempo):
+    """Đổi tốc độ đọc của MP3 (atempo giữ nguyên cao độ giọng), xuất lại MP3."""
+    try:
+        result = subprocess.run(
+            [
+                FFMPEG_PATH,
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-i", "pipe:0",
+                "-vn", "-filter:a", f"atempo={tempo}",
+                "-acodec", "libmp3lame", "-b:a", "64k",
+                "-f", "mp3", "pipe:1",
+            ],
+            input=mp3_data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr.decode("utf-8", errors="ignore")
+        print("FFmpeg Error:", detail)
+        raise AudioConversionError("Lỗi thay đổi tốc độ audio MP3") from error
+
+    if not result.stdout:
+        raise AudioConversionError("FFmpeg không tạo được file MP3")
+    return result.stdout
+
+
+def synthesize(text, language="vi", slow=False, output_format="wav", voice="default",
+               tempo=1.0):
+    """Tạo audio từ văn bản. Trả về bytes theo output_format (wav | mp3).
+
+    tempo: hệ số tốc độ áp lên giọng gTTS (1.0 = giữ nguyên, 1.25 = nhanh hơn 25%).
+    """
+    try:
+        mp3_data = _synthesize_mp3(text, language=language, slow=slow, voice=voice)
+    except Exception as error:
+        raise AudioGenerationError(f"TTS engine lỗi: {error}") from error
+
+    if not mp3_data:
+        raise AudioGenerationError("TTS engine trả về dữ liệu rỗng")
+    if output_format == "mp3":
+        return mp3_data if tempo == 1.0 else _change_mp3_tempo(mp3_data, tempo)
+    return _mp3_to_wav(mp3_data, tempo=tempo)
+
+
+def validate_audio(data, output_format):
+    """Đảm bảo audio có dữ liệu và đúng định dạng. Trả về thông tin file."""
+    if not data:
+        raise AudioGenerationError("File audio rỗng")
+
+    if output_format == "wav":
+        if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+            raise AudioGenerationError("Dữ liệu không phải file WAV hợp lệ")
+        if int.from_bytes(data[4:8], "little") + 8 != len(data):
+            raise AudioGenerationError("Header WAV không khớp kích thước file")
+        try:
+            with wave.open(BytesIO(data), "rb") as wav_file:
+                frames = wav_file.getnframes()
+                rate = wav_file.getframerate()
+        except (wave.Error, EOFError) as error:
+            raise AudioGenerationError(f"File WAV hỏng: {error}") from error
+        duration = frames / rate if rate else 0
+        if duration < MIN_WAV_DURATION_SECONDS:
+            raise AudioGenerationError("File WAV không có nội dung âm thanh")
+        return {"size": len(data), "duration": round(duration, 3), "sample_rate": rate}
+
+    if output_format == "mp3":
+        is_mp3 = len(data) >= MIN_MP3_BYTES and (
+            data.startswith(b"ID3") or (data[0] == 0xFF and data[1] & 0xE0 == 0xE0)
+        )
+        if not is_mp3:
+            raise AudioGenerationError("Dữ liệu không phải file MP3 hợp lệ")
+        return {"size": len(data)}
+
+    raise AudioGenerationError(f"Định dạng không hỗ trợ: {output_format}")
+
+
+# Tốc độ audio từ vựng (hệ số atempo áp lên giọng gTTS):
+#   normal  : gTTS thường 1.0x                  → 1.25x  (hệ số 1.25)
+#   spelling: gTTS slow ≈ 0.85x (đo thực tế)    → ≈ 1.60x (hệ số 1.88; trước đây 1.3 ≈ 1.10x, +0.5x)
+NORMAL_AUDIO_TEMPO = 1.25
+SPELLING_AUDIO_TEMPO = 1.88
+
+
+def generate_normal_audio(text, language, voice, output_format):
+    """Đọc nguyên vẹn từ vựng."""
+    return synthesize(text, language=language, slow=False,
+                      output_format=output_format, voice=voice,
+                      tempo=NORMAL_AUDIO_TEMPO)
+
+
+def generate_spelling_audio(spelling_text, language, voice, output_format):
+    """Đọc đánh vần: giọng slow của gTTS, ngắt rõ giữa các bước (ngắt nằm trong spelling_text)."""
+    return synthesize(spelling_text, language=language, slow=True,
+                      output_format=output_format, voice=voice,
+                      tempo=SPELLING_AUDIO_TEMPO)
+
+
+AUDIO_GENERATORS = {
+    "spelling": generate_spelling_audio,
+    "normal": generate_normal_audio,
+}
+
+_executor = ThreadPoolExecutor(max_workers=4)
+
+
+def _run_one(audio_type, source_text, language, voice, output_format):
+    """Tạo + kiểm tra một file. Không ném lỗi — trả kết quả có cờ success."""
+    try:
+        data = AUDIO_GENERATORS[audio_type](source_text, language, voice, output_format)
+        info = validate_audio(data, output_format)
+        return {"success": True, "data": data, "error": None, **info}
+    except Exception as error:
+        print(f"[{audio_type}] Audio Error:", str(error))
+        return {"success": False, "data": None, "error": str(error) or type(error).__name__}
+
+
+def generate_vocabulary_audio(text, spelling_text, language, voice, output_format, types):
+    """Tạo song song các loại audio được yêu cầu; lỗi của loại này không ảnh hưởng loại kia."""
+    sources = {"spelling": spelling_text, "normal": text}
+    futures = {
+        audio_type: _executor.submit(
+            _run_one, audio_type, sources[audio_type], language, voice, output_format
+        )
+        for audio_type in types
+    }
+    return {audio_type: future.result() for audio_type, future in futures.items()}
 
 # =========================
 # HTML INTERFACE
@@ -591,43 +835,8 @@ def generate():
         print("Speed:", speed)
         print("Spell:", spell)
 
-        # 1. Generate MP3 using Google TTS
-        tts = gTTS(
-            text=processed_text,
-            lang="vi",
-            slow=(speed == "slow")
-        )
-
-        mp3_buffer = BytesIO()
-        tts.write_to_fp(mp3_buffer)
-
-        mp3_data = mp3_buffer.getvalue()
-
-        # 2. Convert MP3 to WAV using FFmpeg
-        result = subprocess.run(
-            [
-                FFMPEG_PATH,
-                "-y",
-                "-hide_banner",
-                "-loglevel", "error",
-                "-i", "pipe:0",
-                "-vn",
-                "-acodec", "pcm_s16le",
-                "-ar", "22050",
-                "-ac", "1",
-                "-f", "wav",
-                "pipe:1"
-            ],
-            input=mp3_data,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True
-        )
-
-        wav_data = result.stdout
-
-        if not wav_data:
-            raise Exception("FFmpeg không tạo được file WAV")
+        # 1–2. Generate MP3 bằng Google TTS rồi chuyển sang WAV
+        wav_data = synthesize(processed_text, language="vi", slow=(speed == "slow"))
 
         # 3. Return WAV file
         wav_buffer = BytesIO(wav_data)
@@ -640,18 +849,16 @@ def generate():
             download_name="speech.wav"
         )
 
-    except subprocess.CalledProcessError as e:
+    except AudioGenerationError as e:
 
-        error_detail = e.stderr.decode(
-            "utf-8",
-            errors="ignore"
+        print("TTS Error:", str(e))
+
+        message = (
+            "Lỗi chuyển đổi MP3 sang WAV"
+            if isinstance(e, AudioConversionError)
+            else "Không thể tạo giọng đọc. Vui lòng thử lại."
         )
-
-        print("FFmpeg Error:", error_detail)
-
-        return jsonify({
-            "error": "Lỗi chuyển đổi MP3 sang WAV"
-        }), 500
+        return jsonify({"error": message}), 500
 
     except Exception as e:
 
@@ -699,29 +906,7 @@ def api_tts():
 
         processed_text = process_spelling(text, spell)
 
-        tts = gTTS(text=processed_text, lang="vi", slow=(speed == "slow"))
-        mp3_buffer = BytesIO()
-        tts.write_to_fp(mp3_buffer)
-        mp3_data = mp3_buffer.getvalue()
-
-        result = subprocess.run(
-            [
-                FFMPEG_PATH,
-                "-y", "-hide_banner", "-loglevel", "error",
-                "-i", "pipe:0",
-                "-vn", "-acodec", "pcm_s16le",
-                "-ar", "22050", "-ac", "1",
-                "-f", "wav", "pipe:1",
-            ],
-            input=mp3_data,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True,
-        )
-
-        wav_data = result.stdout
-        if not wav_data:
-            raise RuntimeError("FFmpeg không tạo được file WAV")
+        wav_data = synthesize(processed_text, language="vi", slow=(speed == "slow"))
 
         wav_buffer = BytesIO(wav_data)
         wav_buffer.seek(0)
@@ -732,12 +917,188 @@ def api_tts():
             download_name="speech.wav",
         )
 
-    except subprocess.CalledProcessError as e:
-        print("FFmpeg Error:", e.stderr.decode("utf-8", errors="ignore"))
-        return jsonify({"error": "Lỗi chuyển đổi MP3 sang WAV"}), 500
+    except AudioGenerationError as e:
+        print("API TTS Error:", str(e))
+        message = (
+            "Lỗi chuyển đổi MP3 sang WAV"
+            if isinstance(e, AudioConversionError)
+            else "Không thể tạo giọng đọc. Vui lòng thử lại."
+        )
+        return jsonify({"error": message}), 500
     except Exception as e:
         print("API TTS Error:", str(e))
         return jsonify({"error": "Không thể tạo giọng đọc. Vui lòng thử lại."}), 500
+
+
+# =========================
+# VOCABULARY AUDIO ENDPOINT
+# Tạo đồng thời 2 file: spelling (đánh vần) + normal (đọc thường).
+# =========================
+
+MAX_TEXT_LENGTH = 500
+MAX_SPELLING_TEXT_LENGTH = 2000
+
+
+def _validate_vocabulary_request(data):
+    """Trả về (params, None) nếu hợp lệ, hoặc (None, thông báo lỗi)."""
+    text = str(data.get("text") or "").strip()
+    spelling_text = str(data.get("spelling_text") or "").strip()
+    language = str(data.get("language") or "vi").strip().lower()
+    voice = str(data.get("voice") or "default").strip()
+    output_format = str(data.get("output_format") or "wav").strip().lower()
+    types = data.get("types") or list(AUDIO_TYPES)
+
+    if not text:
+        return None, "'text' không được để trống"
+    if len(text) > MAX_TEXT_LENGTH:
+        return None, f"'text' tối đa {MAX_TEXT_LENGTH} ký tự"
+    if language not in SUPPORTED_LANGUAGES:
+        return None, f"'language' phải là một trong {sorted(SUPPORTED_LANGUAGES)}"
+    if voice not in VOICES:
+        return None, f"'voice' phải là một trong {sorted(VOICES)}"
+    if output_format not in OUTPUT_FORMATS:
+        return None, f"'output_format' phải là một trong {sorted(OUTPUT_FORMATS)}"
+    if (
+        not isinstance(types, list)
+        or not types
+        or any(item not in AUDIO_TYPES for item in types)
+    ):
+        return None, f"'types' phải là danh sách con của {list(AUDIO_TYPES)}"
+    types = [item for item in AUDIO_TYPES if item in types]  # bỏ trùng, giữ thứ tự
+
+    if "spelling" in types and not spelling_text:
+        # Không gửi sẵn nội dung đánh vần → tạo theo quy tắc của ngôn ngữ.
+        try:
+            spelling_text = build_spelling_text(text, language)
+        except ValueError as error:
+            return None, str(error)
+    if len(spelling_text) > MAX_SPELLING_TEXT_LENGTH:
+        return None, f"'spelling_text' tối đa {MAX_SPELLING_TEXT_LENGTH} ký tự"
+
+    return {
+        "text": text,
+        "spelling_text": spelling_text or None,
+        "language": language,
+        "voice": voice,
+        "output_format": output_format,
+        "types": types,
+    }, None
+
+
+def _build_metadata(params, results):
+    content_type = OUTPUT_FORMATS[params["output_format"]]
+    succeeded = [name for name, item in results.items() if item["success"]]
+    return {
+        "success": bool(succeeded),
+        "partial": 0 < len(succeeded) < len(results),
+        "format": params["output_format"],
+        "content_type": content_type,
+        "language": params["language"],
+        "voice": params["voice"],
+        "text": params["text"],
+        "spelling_text": params["spelling_text"],
+        "results": {
+            name: {
+                "success": item["success"],
+                "filename": f"{name}.{params['output_format']}" if item["success"] else None,
+                "size": item.get("size"),
+                "duration": item.get("duration"),
+                "error": item["error"],
+            }
+            for name, item in results.items()
+        },
+    }
+
+
+def _multipart_response(metadata, results):
+    """multipart/form-data: phần 'metadata' (JSON) + mỗi file thành công một phần nhị phân."""
+    boundary = uuid.uuid4().hex
+    content_type = metadata["content_type"]
+    chunks = [
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="metadata"\r\n'
+        "Content-Type: application/json; charset=utf-8\r\n\r\n".encode("utf-8"),
+        json.dumps(metadata, ensure_ascii=False).encode("utf-8"),
+        b"\r\n",
+    ]
+    for name, item in results.items():
+        if not item["success"]:
+            continue
+        filename = metadata["results"][name]["filename"]
+        chunks += [
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n"
+            f"Content-Length: {len(item['data'])}\r\n\r\n".encode("utf-8"),
+            item["data"],
+            b"\r\n",
+        ]
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return Response(
+        b"".join(chunks),
+        status=200,
+        mimetype=f"multipart/form-data; boundary={boundary}",
+    )
+
+
+@app.route("/api/tts/generate-vocabulary", methods=["POST"])
+def api_generate_vocabulary():
+    """Tạo audio đánh vần + audio đọc thường cho một từ vựng.
+
+    Request JSON:
+        text          (str, bắt buộc): nội dung đọc bình thường
+        spelling_text (str, tuỳ chọn): nội dung đánh vần đã xử lý; bỏ trống →
+                      service tự tạo theo quy tắc đánh vần của 'language'
+        language      (str): "vi" (mặc định) | "en"
+        voice         (str): "default"
+        output_format (str): "wav" (mặc định) | "mp3"
+        types         (list, tuỳ chọn): ["spelling", "normal"] — dùng để retry riêng một file
+
+    Query:
+        response=multipart (mặc định) | json (file mã hoá base64, tiện xem trên Postman)
+
+    Response:
+        200: ít nhất một file thành công (metadata.partial = true nếu chỉ một file)
+        400: dữ liệu không hợp lệ
+        502: tất cả file đều thất bại — JSON {success: false, results: {...error}}
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "error": "Body phải là JSON object"}), 400
+
+    params, error = _validate_vocabulary_request(data)
+    if error:
+        return jsonify({"success": False, "error": error}), 400
+
+    try:
+        results = generate_vocabulary_audio(**params)
+    except Exception as error:  # an toàn: không để endpoint crash
+        print("Vocabulary TTS Error:", str(error))
+        return jsonify({"success": False, "error": "Lỗi không xác định khi tạo audio"}), 500
+
+    metadata = _build_metadata(params, results)
+    print(
+        "Vocabulary audio:", params["text"],
+        {name: item["success"] for name, item in results.items()},
+    )
+
+    if not metadata["success"]:
+        return jsonify(metadata), 502
+
+    if request.args.get("response") == "json":
+        for name, item in results.items():
+            if item["success"]:
+                metadata["results"][name]["data_base64"] = base64.b64encode(
+                    item["data"]
+                ).decode("ascii")
+        return jsonify(metadata), 200
+
+    return _multipart_response(metadata, results)
+
+
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok", "ffmpeg": os.path.isfile(FFMPEG_PATH)})
 
 
 # =========================
@@ -749,7 +1110,8 @@ if __name__ == "__main__":
     print("FFmpeg:", FFMPEG_PATH)
 
     app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=False
+        host=os.getenv("TTS_HOST", "127.0.0.1"),
+        port=int(os.getenv("TTS_PORT", "5000")),
+        debug=False,
+        threaded=True,
     )

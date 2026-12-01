@@ -144,13 +144,23 @@ async def retry_audio(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    """Retry tạo audio cho các từ vựng bị lỗi hoặc bị treo (failed/generating).
+    """Tạo lại audio cho các từ vựng chưa đủ 2 file (failed / treo ở generating /
+    pending với bài đã duyệt, vd: dữ liệu cũ chưa có audio đánh vần).
 
     Chạy qua BackgroundTask — trả response ngay, không block Admin.
     """
-    # Lấy từ vựng cần retry (failed + generating bị treo)
-    vocabs, _ = VocabularyRepository.list_by_lesson(db, lesson_id, limit=1000)
-    need_retry = [v for v in vocabs if v.audio_status in {"failed", "generating"}]
+    lesson = admin_lesson_service.repo.get_lesson(db, lesson_id)
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài học.")
+    retry_statuses = {"failed", "generating"}
+    if lesson.approval_status == "approved":
+        retry_statuses.add("pending")
+
+    vocabs = VocabularyRepository.list_by_lesson_all(db, lesson_id)
+    need_retry = [
+        v for v in vocabs
+        if v.spelling_audio_status in retry_statuses or v.normal_audio_status in retry_statuses
+    ]
 
     if not need_retry:
         return DataResponse(
@@ -163,6 +173,30 @@ async def retry_audio(
         data=None,
         message=f"Đang tạo lại audio cho {len(need_retry)} từ vựng ở nền.",
     )
+
+
+@admin_lesson_router.post(
+    "/{lesson_id}/vocabularies/{vocab_id}/retry-audio",
+    response_model=DataResponse[VocabularyResponse],
+)
+async def retry_vocabulary_audio(
+    lesson_id: int,
+    vocab_id: int,
+    audio_type: str | None = Query(None, description="spelling | normal; bỏ trống = mọi audio chưa ready"),
+    db: Session = Depends(get_db),
+):
+    """Tạo lại riêng audio của một từ (hoặc riêng 1 file). Chờ kết quả rồi trả về."""
+    try:
+        vocab = admin_lesson_service._get_vocab(db, lesson_id, vocab_id)
+        await tts_service.retry_failed(db, vocab.id, audio_type)
+        return DataResponse(
+            data=admin_lesson_service.vocabulary_data(db, vocab.id),
+            message="Đã tạo lại audio.",
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except Exception as error:
+        raise _handle(error)
 
 
 # ── Vocabulary approval endpoints ─────────────────────────────────────────────

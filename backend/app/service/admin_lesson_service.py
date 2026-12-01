@@ -150,6 +150,14 @@ class AdminLessonService:
         from app.service.vocabulary_service import vocabulary_service
         return vocabulary_service._vocab_data(vocab)
 
+    def vocabulary_data(self, db: Session, vocab_id: int) -> dict:
+        from app.service.vocabulary_service import vocabulary_service
+
+        vocab = self.vocab_repo.get(db, vocab_id)
+        if not vocab:
+            raise VocabularyNotFoundError("Không tìm thấy từ vựng.")
+        return vocabulary_service._vocab_data(vocab)
+
     def needs_audio_after_vocab_approval(
         self, db: Session, lesson_id: int, vocab_data: dict
     ) -> bool:
