@@ -195,7 +195,12 @@ onBeforeUnmount(clearPreview)
           <img v-if="category.image" :src="category.image" :alt="category.name" class="h-16 w-16 shrink-0 rounded-xl bg-slate-100 object-cover" />
           <div v-else class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-500"><AdminIcon name="image" :size="24" /></div>
           <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2"><h3 class="font-bold text-slate-800">{{ category.name }}</h3><span class="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-500">Thứ tự {{ category.order }}</span></div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-bold text-slate-800">{{ category.name }}</h3>
+              <span class="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-500">Thứ tự {{ category.order }}</span>
+              <span v-if="category.is_shared" class="rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700" title="Danh mục dùng chung do Admin quản lý. Bạn có thể tạo bài học trong danh mục này nhưng không sửa / xóa được.">Dùng chung</span>
+              <span v-else class="rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">Của tôi</span>
+            </div>
             <p class="mt-1 line-clamp-2 text-sm text-slate-500">{{ category.description || 'Chưa có mô tả.' }}</p>
             <p class="mt-1 text-xs text-slate-400">Tạo {{ formatDate(category.created_at) }} · Cập nhật {{ formatDate(category.updated_at) }}</p>
           </div>
@@ -203,8 +208,12 @@ onBeforeUnmount(clearPreview)
             <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-100 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50" @click="openVocabulary(category)">
               <AdminIcon name="book" :size="15" /> Xem bài học & Từ vựng
             </button>
-            <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-700" :aria-label="`Sửa ${category.name}`" @click="openEdit(category)"><AdminIcon name="edit" :size="17" /></button>
-            <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" :aria-label="`Xóa ${category.name}`" @click="deleteCategory(category)"><AdminIcon name="delete" :size="17" /></button>
+            <!-- Nút sửa / xóa chỉ hiện khi backend cho phép (backend vẫn kiểm tra lại quyền) -->
+            <template v-if="category.can_edit">
+              <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-700" :aria-label="`Sửa ${category.name}`" @click="openEdit(category)"><AdminIcon name="edit" :size="17" /></button>
+              <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700" :aria-label="`Xóa ${category.name}`" @click="deleteCategory(category)"><AdminIcon name="delete" :size="17" /></button>
+            </template>
+            <span v-else class="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-400" title="Danh mục dùng chung chỉ Admin được sửa / xóa"><AdminIcon name="lock" :size="14" /> Chỉ xem</span>
           </div>
         </article>
       </div>

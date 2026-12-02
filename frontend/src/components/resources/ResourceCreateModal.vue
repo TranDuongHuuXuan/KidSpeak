@@ -4,7 +4,7 @@ import AdminModal from '../admin/AdminModal.vue'
 import AdminIcon from '../admin/AdminIcon.vue'
 import ResourceTypeIcon from './ResourceTypeIcon.vue'
 import { TONE_CLASS } from './resourceTheme'
-import { formatSize, typeOf } from '../../data/learningResourceMock'
+import { formatSize, typeOf } from './resourceConfig'
 
 // Form tạo kho học liệu: tên + loại (chọn sẵn theo mục đang mở, không đổi được) + file
 const props = defineProps({

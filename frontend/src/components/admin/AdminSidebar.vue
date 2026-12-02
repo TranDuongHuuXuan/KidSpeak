@@ -6,23 +6,34 @@ import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import logo from '../../assets/logo_project.png'
 import { authStore } from '../../stores/authStore'
 import { adminLessonStore } from '../../stores/adminLessonStore'
+import { adminResourceStore } from '../../stores/adminResourceStore'
 
 defineProps({ mobileOpen: { type: Boolean, default: false } })
 const emit = defineEmits(['navigate', 'close'])
 const router = useRouter()
 
-// Badge số bài chờ duyệt: tải khi mở sidebar và làm mới mỗi 60s
+// Badge số mục chờ duyệt (bài học, học liệu): tải khi mở sidebar và làm mới mỗi 60s
+function refreshBadges() {
+  adminLessonStore.refreshPendingCount()
+  adminResourceStore.refreshPendingCount()
+}
 let badgeTimer = null
 onMounted(() => {
-  adminLessonStore.refreshPendingCount()
-  badgeTimer = setInterval(() => adminLessonStore.refreshPendingCount(), 60000)
+  refreshBadges()
+  badgeTimer = setInterval(refreshBadges, 60000)
 })
 onUnmounted(() => clearInterval(badgeTimer))
 
 function badgeFor(link) {
-  return link.name === 'AdminLessons'
-    ? adminLessonStore.pendingCount + adminLessonStore.pendingVocabularyLessonCount
-    : 0
+  if (link.name === 'AdminLessons') return adminLessonStore.pendingCount + adminLessonStore.pendingVocabularyLessonCount
+  if (link.name === 'AdminResourceReview') return adminResourceStore.pendingCount
+  return 0
+}
+
+function badgeTitle(link) {
+  return link.name === 'AdminResourceReview'
+    ? `${badgeFor(link)} học liệu chờ duyệt`
+    : `${badgeFor(link)} bài học chờ duyệt`
 }
 
 const links = [
@@ -72,7 +83,7 @@ async function logout() {
         <span
           v-if="badgeFor(link) > 0"
           class="min-w-[22px] rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[11px] font-bold leading-4 text-white"
-          :title="`${badgeFor(link)} bài học chờ duyệt`"
+          :title="badgeTitle(link)"
         >{{ badgeFor(link) > 99 ? '99+' : badgeFor(link) }}</span>
         <ChatUnreadBadge v-if="link.name === 'AdminMessages'" />
         <AdminIcon v-if="$route.name === link.name" name="arrow" :size="16" />

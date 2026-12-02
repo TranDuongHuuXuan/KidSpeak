@@ -87,7 +87,7 @@ def list_categories(
     limit: int = Query(20, ge=1, le=100),
 ):
     try:
-        data, pagination = lesson_service.list_categories(db, skip, limit)
+        data, pagination = lesson_service.list_categories(db, request.state.user, skip, limit)
         return DataResponse(data=data, pagination=PaginationInfo(**pagination))
     except Exception as error:
         raise _handle_service_error(error)
@@ -99,7 +99,7 @@ def list_categories(
 )
 def get_category(category_id: int, request: Request, db: Session = Depends(get_db)):
     try:
-        return DataResponse(data=lesson_service.get_category(db, category_id))
+        return DataResponse(data=lesson_service.get_category(db, category_id, request.state.user))
     except Exception as error:
         raise _handle_service_error(error)
 
@@ -119,7 +119,7 @@ async def create_category(
 ):
     data = _category_input(name, description, order)
     try:
-        result = await lesson_service.create_category(db, data, image)
+        result = await lesson_service.create_category(db, data, image, request.state.user)
         return DataResponse(data=result, code="201", message="Đã tạo danh mục bài học.")
     except Exception as error:
         raise _handle_service_error(error)
@@ -140,7 +140,7 @@ async def update_category(
 ):
     data = _category_input(name, description, order)
     try:
-        result = await lesson_service.update_category(db, category_id, data, image)
+        result = await lesson_service.update_category(db, category_id, data, image, request.state.user)
         return DataResponse(data=result, message="Đã cập nhật danh mục bài học.")
     except Exception as error:
         raise _handle_service_error(error)
@@ -152,7 +152,7 @@ async def update_category(
 )
 def delete_category(category_id: int, request: Request, db: Session = Depends(get_db)):
     try:
-        lesson_service.delete_category(db, category_id)
+        lesson_service.delete_category(db, category_id, request.state.user)
         return DataResponse(data=None, message="Đã xóa danh mục bài học.")
     except Exception as error:
         raise _handle_service_error(error)
@@ -168,7 +168,7 @@ async def list_lessons(
     level: LessonLevel | None = None,
     is_published: bool | None = None,
     search: str | None = Query(None, max_length=300),
-    mine: bool = Query(False, description="Chỉ lấy bài học do người dùng hiện tại tạo"),
+    mine: bool = Query(False, description="Admin: chỉ lấy bài học của mình. Expert luôn chỉ thấy bài học của mình."),
 ):
     try:
         data, pagination = await lesson_service.list_lessons(
@@ -179,7 +179,8 @@ async def list_lessons(
             level=level,
             is_published=is_published,
             search=search,
-            creator_id=request.state.user.id if mine else None,
+            user=request.state.user,
+            mine=mine,
         )
         return DataResponse(data=data, pagination=PaginationInfo(**pagination))
     except Exception as error:
@@ -189,7 +190,7 @@ async def list_lessons(
 @lesson_router.get("/lessons/{lesson_id}", response_model=DataResponse[LessonResponse])
 def get_lesson(lesson_id: int, request: Request, db: Session = Depends(get_db)):
     try:
-        return DataResponse(data=lesson_service.get_lesson(db, lesson_id))
+        return DataResponse(data=lesson_service.get_lesson(db, lesson_id, request.state.user))
     except Exception as error:
         raise _handle_service_error(error)
 
@@ -234,7 +235,7 @@ async def update_lesson(
 ):
     data = _lesson_input(category_id, title, description, level, order, is_published)
     try:
-        result = await lesson_service.update_lesson(db, lesson_id, data, image)
+        result = await lesson_service.update_lesson(db, lesson_id, data, image, request.state.user)
         return DataResponse(data=result, message="Đã cập nhật bài học.")
     except Exception as error:
         raise _handle_service_error(error)
@@ -256,7 +257,7 @@ def resubmit_lesson(lesson_id: int, request: Request, db: Session = Depends(get_
 @lesson_router.delete("/lessons/{lesson_id}", response_model=DataResponse[None])
 def delete_lesson(lesson_id: int, request: Request, db: Session = Depends(get_db)):
     try:
-        lesson_service.delete_lesson(db, lesson_id)
+        lesson_service.delete_lesson(db, lesson_id, request.state.user)
         return DataResponse(data=None, message="Đã xóa bài học.")
     except Exception as error:
         raise _handle_service_error(error)

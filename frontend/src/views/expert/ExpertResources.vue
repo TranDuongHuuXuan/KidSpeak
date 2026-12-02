@@ -7,16 +7,18 @@ import ResourceCard from '../../components/resources/ResourceCard.vue'
 import ResourceCreateModal from '../../components/resources/ResourceCreateModal.vue'
 import ResourceTypeIcon from '../../components/resources/ResourceTypeIcon.vue'
 import ResourceUpdateModal from '../../components/resources/ResourceUpdateModal.vue'
-import ResourceUseModal from '../../components/resources/ResourceUseModal.vue'
+import ResourceAttachModal from '../../components/resources/ResourceAttachModal.vue'
+import ResourcePreviewModal from '../../components/resources/ResourcePreviewModal.vue'
 import { TONE_CLASS } from '../../components/resources/resourceTheme'
-import { RESOURCE_TYPES, typeOf } from '../../data/learningResourceMock'
+import { RESOURCE_TYPES, describeTarget, typeOf } from '../../components/resources/resourceConfig'
 import { learningResourceService } from '../../services/learningResourceService'
 import { expertLessonService } from '../../services/expertLessonService'
 import { toast } from '../../composable/useToast'
 
 const STATUS_OPTIONS = [
   { value: 'unused', label: 'Chưa sử dụng' },
-  { value: 'in_use', label: 'Đang sử dụng' },
+  { value: 'pending', label: 'Chờ duyệt' },
+  { value: 'approved', label: 'Đã duyệt' },
   { value: 'rejected', label: 'Từ chối' },
 ]
 
@@ -181,24 +183,102 @@ async function onCreate(payload) {
   }
 }
 
-// ── Sử dụng / Cập nhật / Gửi duyệt: chưa có API ─────────────────────────────
+function replaceItem(updated) {
+  items.value = items.value.map((item) => (item.id === updated.id ? updated : item))
+}
+
+// ── Đính kèm vào chủ đề / từ vựng (tạo yêu cầu duyệt) ──────────────────────
+const attachTarget = ref(null)
+const attachOpen = ref(false)
+
+function openAttach(resource) {
+  attachTarget.value = resource
+  attachOpen.value = true
+}
+
+function onAttached(updated) {
+  replaceItem(updated)
+  const target = describeTarget(updated.latestUsage)
+  if (updated.status === 'approved') {
+    toast.success('Đã đính kèm học liệu', `“${updated.name}” → ${target}.`)
+  } else {
+    toast.success('Đã gửi yêu cầu duyệt', `“${updated.name}” → ${target}. Chờ Admin duyệt.`)
+  }
+}
+
+// ── Xem file + mọi nơi đã đính kèm ──────────────────────────────────────────
+const previewTarget = ref(null)
+const previewOpen = ref(false)
+
+function openPreview(resource) {
+  previewTarget.value = resource
+  previewOpen.value = true
+}
+
+// ── Gửi duyệt lại sau khi bị từ chối ────────────────────────────────────────
+const resubmittingId = ref(null)
+
+async function resubmit(resource) {
+  const usage = resource.latestUsage
+  if (!usage || resubmittingId.value) return
+  resubmittingId.value = resource.id
+  try {
+    const updated = await learningResourceService.resubmit(usage.id)
+    replaceItem(updated)
+    toast.success('Đã gửi duyệt lại', `“${updated.name}” đang chờ Admin duyệt.`)
+  } catch (error) {
+    toast.error('Không thể gửi duyệt lại', error?.message || 'Vui lòng thử lại.')
+  } finally {
+    resubmittingId.value = null
+  }
+}
+
+// ── Xóa học liệu (học liệu đã duyệt đính kèm chỉ còn thao tác này) ──────────
+const removingId = ref(null)
+
+async function removeResource(resource) {
+  if (removingId.value) return
+  const confirmed = await toast.confirm(
+    `Xóa “${resource.name}”? Học liệu sẽ bị gỡ khỏi mọi chủ đề / từ vựng đã đính kèm và không thể khôi phục.`,
+    { title: 'Xóa học liệu', confirmText: 'Xóa', tone: 'danger' },
+  )
+  if (!confirmed) return
+  removingId.value = resource.id
+  try {
+    await learningResourceService.remove(resource.id)
+    toast.success('Đã xóa học liệu', `“${resource.name}” đã được xóa.`)
+    // Trang hiện tại hết mục → lùi một trang
+    if (items.value.length === 1 && skip.value > 0) skip.value = Math.max(0, skip.value - limit.value)
+    await Promise.all([loadList(), loadSummary()])
+  } catch (error) {
+    toast.error('Không thể xóa học liệu', error?.message || 'Vui lòng thử lại.')
+  } finally {
+    removingId.value = null
+  }
+}
+
+// ── Cập nhật tên / thay file ────────────────────────────────────────────────
 const updateTarget = ref(null)
 const updateOpen = ref(false)
-const useTarget = ref(null)
-const useOpen = ref(false)
+const updating = ref(false)
 
-function notConnected() {
-  toast.info('Chức năng đang phát triển', 'Thao tác này chưa được kết nối với hệ thống.')
+async function onSave({ id, name, file }) {
+  updating.value = true
+  try {
+    const { item, message } = await learningResourceService.update(id, { name, file })
+    replaceItem(item)
+    updateOpen.value = false
+    toast.success('Đã cập nhật học liệu', message || `“${item.name}” đã được lưu.`)
+  } catch (error) {
+    toast.error('Không thể cập nhật học liệu', error?.message || 'Vui lòng thử lại.')
+  } finally {
+    updating.value = false
+  }
 }
 
 function openUpdate(resource) {
   updateTarget.value = resource
   updateOpen.value = true
-}
-
-function openUse(resource) {
-  useTarget.value = resource
-  useOpen.value = true
 }
 </script>
 
@@ -282,8 +362,8 @@ function openUse(resource) {
         <button type="button" class="font-semibold underline" @click="loadList">Thử lại</button>
       </div>
 
-      <div v-if="loading && !items.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-live="polite">
-        <div v-for="index in 4" :key="index" class="h-72 animate-pulse rounded-2xl bg-slate-100"></div>
+      <div v-if="loading && !items.length" class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" aria-live="polite">
+        <div v-for="index in 6" :key="index" class="h-56 animate-pulse rounded-xl bg-slate-100"></div>
       </div>
       <div v-else-if="!items.length && !errorMessage" class="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center">
         <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><ResourceTypeIcon :type="activeType" :size="26" /></span>
@@ -291,15 +371,16 @@ function openUse(resource) {
         <p class="mt-1 text-sm text-slate-400">{{ hasFilters ? 'Thử thay đổi bộ lọc.' : 'Bấm “Tạo kho học liệu” để tải lên học liệu đầu tiên.' }}</p>
       </div>
       <div v-else-if="items.length" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="grid gap-4 p-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" :class="loading && 'opacity-60'">
-          <ResourceCard v-for="item in items" :key="item.id" :resource="item" @use="openUse" @update="openUpdate" @submit="notConnected" />
+        <div class="grid grid-cols-2 gap-3 p-3 transition-opacity sm:grid-cols-3 sm:p-4 md:grid-cols-4 xl:grid-cols-6" :class="loading && 'opacity-60'">
+          <ResourceCard v-for="item in items" :key="item.id" :resource="item" :busy="resubmittingId === item.id || removingId === item.id" @attach="openAttach" @update="openUpdate" @resubmit="resubmit" @remove="removeResource" @view="openPreview" />
         </div>
         <AppPagination :skip="skip" :limit="limit" :total="total" :page-size-options="[12, 24, 48]" item-label="học liệu" :disabled="loading" @change="onPage" />
       </div>
     </template>
 
     <ResourceCreateModal v-if="activeMeta" v-model="createOpen" :type="activeType" :saving="creating" @create="onCreate" />
-    <ResourceUpdateModal v-model="updateOpen" :resource="updateTarget" @save="notConnected" />
-    <ResourceUseModal v-model="useOpen" :resource="useTarget" @confirm="notConnected" />
+    <ResourceUpdateModal v-model="updateOpen" :resource="updateTarget" :saving="updating" @save="onSave" />
+    <ResourceAttachModal v-model="attachOpen" :resource="attachTarget" @attached="onAttached" />
+    <ResourcePreviewModal v-model="previewOpen" :resource="previewTarget" />
   </section>
 </template>

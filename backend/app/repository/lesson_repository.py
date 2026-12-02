@@ -1,4 +1,4 @@
-from sqlalchemy import and_, case, func
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.comment import Comment
@@ -11,8 +11,11 @@ from app.models.vocabulary import Vocabulary
 
 class LessonRepository:
     @staticmethod
-    def list_categories(db: Session, skip: int, limit: int):
-        query = db.query(LessonCategory)
+    def list_categories(db: Session, skip: int, limit: int, condition=None):
+        """condition: giới hạn phạm vi (ownership.visible_categories_condition); None = tất cả."""
+        query = db.query(LessonCategory).options(joinedload(LessonCategory.expert))
+        if condition is not None:
+            query = query.filter(condition)
         total = query.count()
         items = (
             query.order_by(LessonCategory.order.asc(), LessonCategory.id.asc())
@@ -24,7 +27,12 @@ class LessonRepository:
 
     @staticmethod
     def get_category(db: Session, category_id: int):
-        return db.query(LessonCategory).filter(LessonCategory.id == category_id).first()
+        return (
+            db.query(LessonCategory)
+            .options(joinedload(LessonCategory.expert))
+            .filter(LessonCategory.id == category_id)
+            .first()
+        )
 
     @staticmethod
     def count_category_lessons(db: Session, category_id: int) -> int:
@@ -81,13 +89,27 @@ class LessonRepository:
         )
 
     @staticmethod
-    def category_name_exists(db: Session, name: str, exclude_id: int | None = None) -> bool:
-        query = db.query(LessonCategory.id).filter(
-            func.lower(LessonCategory.name) == name.strip().lower()
+    def category_name_exists(
+        db: Session, name: str, owner_id: int | None = None, exclude_id: int | None = None,
+    ) -> bool:
+        """Trùng tên trong phạm vi chủ sở hữu.
+
+        owner_id None (danh mục dùng chung): so với các danh mục dùng chung.
+        owner_id = Expert: so với danh mục của chính Expert đó VÀ danh mục dùng chung
+        (tránh Expert thấy hai danh mục cùng tên trong danh sách chọn).
+        """
+        scope = (
+            LessonCategory.expert_id.is_(None)
+            if owner_id is None
+            else or_(LessonCategory.expert_id.is_(None), LessonCategory.expert_id == owner_id)
         )
+        query = db.query(LessonCategory.name).filter(scope)
         if exclude_id is not None:
             query = query.filter(LessonCategory.id != exclude_id)
-        return query.first() is not None
+        # So sánh bằng Python (casefold) để đúng với chữ có dấu trên mọi CSDL;
+        # mỗi phạm vi chỉ có số ít danh mục. PostgreSQL còn có unique index lower(name).
+        target = name.strip().casefold()
+        return any((existing or "").strip().casefold() == target for (existing,) in query.all())
 
     @staticmethod
     def has_lesson_references(db: Session, lesson_id: int) -> bool:

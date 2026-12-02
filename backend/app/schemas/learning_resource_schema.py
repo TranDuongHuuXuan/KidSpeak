@@ -1,19 +1,24 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ResourceUsageItem(BaseModel):
-    """Nơi học liệu đang được dùng (bài học hoặc từ vựng), kèm tên để hiển thị."""
+    """Một lần đính kèm (= một yêu cầu duyệt), kèm tên đích để hiển thị."""
 
-    target_type: str  # LESSON | VOCABULARY
+    id: int
+    target_type: str  # CATEGORY | LESSON | VOCABULARY
     target_id: int
     target_name: Optional[str] = None
     lesson_id: Optional[int] = None
     lesson_title: Optional[str] = None
     category_id: Optional[int] = None
     category_name: Optional[str] = None
+    status: str  # PENDING | APPROVED | REJECTED
+    reject_reason: Optional[str] = None
+    submitted_at: datetime
+    reviewed_at: Optional[datetime] = None
 
 
 class LearningResourceItem(BaseModel):
@@ -23,13 +28,54 @@ class LearningResourceItem(BaseModel):
     mime_type: str
     file_size: int
     created_at: datetime
-    status: str  # UNUSED | IN_USE | REJECTED (suy ra từ dữ liệu)
+    # UNUSED nếu chưa đính kèm; còn lại = trạng thái của lần đính kèm / gửi duyệt gần nhất
+    status: str
     reject_status: bool
     reject_reason: Optional[str] = None
     url: Optional[str] = None  # presigned URL tạm thời để xem trước
-    usages: list[ResourceUsageItem] = []
+    usages: list[ResourceUsageItem] = []  # mới gửi trước
 
 
 class LearningResourceTypeCount(BaseModel):
     resource_type: str
     count: int
+
+
+class AttachRequest(BaseModel):
+    target_type: Literal["CATEGORY", "VOCABULARY"]
+    target_id: int = Field(ge=1)
+
+
+class AttachVocabularyOption(BaseModel):
+    id: int
+    word: str
+    pronunciation: Optional[str] = None
+    lesson_id: int
+    lesson_title: str
+
+
+# ── Admin: duyệt yêu cầu đính kèm ───────────────────────────────────────────
+class ReviewResourceInfo(BaseModel):
+    id: int
+    name: str
+    resource_type: str
+    mime_type: str
+    file_size: int
+    created_at: datetime
+    url: Optional[str] = None
+
+
+class ReviewExpertInfo(BaseModel):
+    id: int
+    full_name: str
+    email: str
+
+
+class ResourceReviewItem(ResourceUsageItem):
+    reviewer_name: Optional[str] = None
+    resource: ReviewResourceInfo
+    expert: ReviewExpertInfo
+
+
+class RejectRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
