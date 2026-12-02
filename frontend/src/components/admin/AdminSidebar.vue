@@ -33,6 +33,7 @@ const links = [
   { name: 'AdminRoles', label: 'Phân quyền', icon: 'roles' },
   { name: 'AdminVerification', label: 'Xác thực giáo viên', icon: 'verify' },
   { name: 'AdminLessons', label: 'Kiểm duyệt bài học', icon: 'lessons' },
+  { name: 'AdminResourceReview', label: 'Duyệt kho học liệu', icon: 'check' },
   { name: 'AdminNotifications', label: 'Thông báo', icon: 'bell' },
   { name: 'AdminSettings', label: 'Cấu hình hệ thống', icon: 'settings' },
 ]
