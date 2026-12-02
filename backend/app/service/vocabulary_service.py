@@ -14,6 +14,7 @@ from app.service.media_storage_service import (
     MediaValidationError,
     media_storage_service,
 )
+from app.service.ownership import can_manage_lesson
 
 logger = logging.getLogger(__name__)
 
@@ -89,13 +90,14 @@ class VocabularyService:
     # ── Permission helpers ───────────────────────────────────────────────────
 
     def _get_lesson_owned_by(self, db: Session, lesson_id: int, user: User):
-        """Return the lesson if it exists and belongs to the given user; raise otherwise."""
+        """Bài học cha mà user được quản lý (quy tắc chung: app/service/ownership.py).
+
+        Bài học của Expert khác coi như không tồn tại (404), giống API bài học,
+        để không lộ dữ liệu của Expert khác.
+        """
         lesson = self.lesson_repo.get_lesson(db, lesson_id)
-        if not lesson:
+        if not can_manage_lesson(user, lesson):
             raise VocabularyLessonNotFoundError("Không tìm thấy bài học.")
-        role_name = user.role.name.upper() if user.role else ""
-        if role_name != "ADMIN" and lesson.creator_id != user.id:
-            raise VocabularyForbiddenError("Bạn không có quyền quản lý từ vựng của bài học này.")
         return lesson
 
     def _get_vocab_in_lesson(self, db: Session, lesson_id: int, vocab_id: int) -> Vocabulary:

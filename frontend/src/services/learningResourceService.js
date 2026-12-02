@@ -1,12 +1,12 @@
 import apiClient from '../api/axios'
 import { API_ENDPOINTS } from '../config/apiEndpoints'
-import { typeFromApi } from '../data/learningResourceMock'
+import { STATUS_FROM_API, STATUS_TO_API, typeFromApi } from '../components/resources/resourceConfig'
 
-const STATUS_FROM_API = { UNUSED: 'unused', IN_USE: 'in_use', REJECTED: 'rejected' }
-export const STATUS_TO_API = { unused: 'UNUSED', in_use: 'IN_USE', rejected: 'REJECTED' }
+const BASE = API_ENDPOINTS.EXPERT_LEARNING_RESOURCES
 
-// Chuyển học liệu từ API sang dạng giao diện đang dùng (ResourceCard / ResourceThumb)
+// Chuyển học liệu từ API sang dạng giao diện (ResourceCard / ResourceThumb)
 export function mapResource(item) {
+  const usages = item.usages || []
   return {
     id: item.id,
     name: item.name,
@@ -18,8 +18,8 @@ export function mapResource(item) {
     status: STATUS_FROM_API[item.status] || 'unused',
     rejectReason: item.reject_reason || '',
     url: item.url || '',
-    usages: item.usages || [],
-    target: null,
+    usages,
+    latestUsage: usages[0] || null, // backend sắp xếp: mới gửi duyệt trước
   }
 }
 
@@ -32,13 +32,13 @@ export const learningResourceService = {
     if (categoryId) params.category_id = categoryId
     if (lessonId) params.lesson_id = lessonId
     if (search) params.search = search
-    const response = await apiClient.get(API_ENDPOINTS.EXPERT_LEARNING_RESOURCES, { params })
+    const response = await apiClient.get(BASE, { params })
     return { items: (response?.data || []).map(mapResource), pagination: response?.pagination || null }
   },
 
   // → { DOCUMENT: n, SPREADSHEET: n, ... }
   async summary() {
-    const response = await apiClient.get(`${API_ENDPOINTS.EXPERT_LEARNING_RESOURCES}/summary`)
+    const response = await apiClient.get(`${BASE}/summary`)
     return Object.fromEntries((response?.data || []).map((row) => [row.resource_type, row.count]))
   },
 
@@ -47,7 +47,42 @@ export const learningResourceService = {
     formData.append('name', name)
     formData.append('resource_type', resourceType)
     formData.append('file', file)
-    const response = await apiClient.post(API_ENDPOINTS.EXPERT_LEARNING_RESOURCES, formData)
+    const response = await apiClient.post(BASE, formData)
+    return mapResource(response.data)
+  },
+
+  // Đổi tên và/hoặc thay file → { item, message } (message báo nếu phải duyệt lại)
+  async update(resourceId, { name, file } = {}) {
+    const formData = new FormData()
+    if (name !== undefined && name !== null) formData.append('name', name)
+    if (file) formData.append('file', file)
+    const response = await apiClient.patch(`${BASE}/${resourceId}`, formData)
+    return { item: mapResource(response.data), message: response.message || '' }
+  },
+
+  // Xóa học liệu (kèm các lần đính kèm) và file trên MinIO
+  async remove(resourceId) {
+    await apiClient.delete(`${BASE}/${resourceId}`)
+  },
+
+  // Từ vựng thuộc mọi bài học trong chủ đề → [{ id, word, pronunciation, lesson_id, lesson_title }]
+  async vocabularyOptions(categoryId, search = '') {
+    const params = search ? { search } : {}
+    const response = await apiClient.get(`${BASE}/categories/${categoryId}/vocabularies`, { params })
+    return response?.data || []
+  },
+
+  // Đính kèm vào chủ đề (CATEGORY) hoặc từ vựng (VOCABULARY) → tạo yêu cầu duyệt
+  async attach(resourceId, { targetType, targetId }) {
+    const response = await apiClient.post(`${BASE}/${resourceId}/attachments`, {
+      target_type: targetType,
+      target_id: targetId,
+    })
+    return mapResource(response.data)
+  },
+
+  async resubmit(usageId) {
+    const response = await apiClient.post(`${BASE}/attachments/${usageId}/resubmit`)
     return mapResource(response.data)
   },
 }

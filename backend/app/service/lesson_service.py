@@ -15,6 +15,14 @@ from app.service.media_storage_service import (
     MediaValidationError,
     media_storage_service,
 )
+from app.service.ownership import (
+    can_edit_category,
+    can_manage_lesson,
+    can_view_category,
+    is_admin,
+    new_category_owner,
+    visible_categories_condition,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +67,7 @@ class LessonService:
             return None
         return self.media.get_file_url(object_key)
 
-    def _category_data(self, category: LessonCategory) -> dict:
+    def _category_data(self, category: LessonCategory, user: User | None = None) -> dict:
         return {
             "id": category.id,
             "name": category.name,
@@ -68,7 +76,39 @@ class LessonService:
             "order": category.order or 0,
             "created_at": category.created_at,
             "updated_at": category.updated_at,
+            "expert_id": category.expert_id,
+            "owner_name": category.expert.full_name if category.expert else None,
+            "is_shared": category.expert_id is None,
+            "can_edit": can_edit_category(user, category) if user is not None else False,
         }
+
+    # ── Quyền sở hữu (quy tắc chung: app/service/ownership.py) ──────────────
+    def _visible_category(self, db: Session, category_id: int, user: User) -> LessonCategory:
+        """Danh mục user được xem; danh mục riêng của Expert khác coi như không tồn tại."""
+        category = self.repository.get_category(db, category_id)
+        if not can_view_category(user, category):
+            raise LessonNotFoundError("Không tìm thấy danh mục bài học.")
+        return category
+
+    def _editable_category(self, db: Session, category_id: int, user: User) -> LessonCategory:
+        category = self._visible_category(db, category_id, user)
+        if not can_edit_category(user, category):
+            raise LessonAccessDeniedError("Danh mục dùng chung chỉ Admin được chỉnh sửa hoặc xóa.")
+        return category
+
+    def _selectable_category(self, db: Session, category_id: int, user: User) -> LessonCategory:
+        """Danh mục được chọn khi tạo / sửa bài học: của chính mình hoặc dùng chung."""
+        category = self.repository.get_category(db, category_id)
+        if not can_view_category(user, category):
+            raise LessonCategoryNotFoundError("Danh mục bài học không tồn tại.")
+        return category
+
+    def _owned_lesson(self, db: Session, lesson_id: int, user: User) -> Lesson:
+        """Bài học user được quản lý; bài học của Expert khác coi như không tồn tại."""
+        lesson = self.repository.get_lesson(db, lesson_id)
+        if not can_manage_lesson(user, lesson):
+            raise LessonNotFoundError("Không tìm thấy bài học.")
+        return lesson
 
     def _lesson_data(self, lesson: Lesson) -> dict:
         return {
@@ -133,32 +173,35 @@ class LessonService:
         uploaded = await self.media.upload_file(image, folder=folder, media_type="image")
         return uploaded["object_key"]
 
-    def list_categories(self, db: Session, skip: int, limit: int):
-        categories, total = self.repository.list_categories(db, skip, limit)
-        return [self._category_data(item) for item in categories], self.pagination(
+    def list_categories(self, db: Session, user: User, skip: int, limit: int):
+        """Expert: danh mục của mình + danh mục dùng chung. Admin: tất cả."""
+        categories, total = self.repository.list_categories(
+            db, skip, limit, visible_categories_condition(user)
+        )
+        return [self._category_data(item, user) for item in categories], self.pagination(
             skip, limit, total
         )
 
-    def get_category(self, db: Session, category_id: int) -> dict:
-        category = self.repository.get_category(db, category_id)
-        if not category:
-            raise LessonNotFoundError("Không tìm thấy danh mục bài học.")
-        return self._category_data(category)
+    def get_category(self, db: Session, category_id: int, user: User) -> dict:
+        return self._category_data(self._visible_category(db, category_id, user), user)
 
     async def create_category(
         self,
         db: Session,
         data: LessonCategoryInput,
         image: UploadFile | None,
+        user: User,
     ) -> dict:
         name = data.name.strip()
         if not name:
             raise ValueError("Tên danh mục không được để trống.")
-        if self.repository.category_name_exists(db, name):
+        owner_id = new_category_owner(user)  # luôn lấy từ tài khoản đăng nhập
+        if self.repository.category_name_exists(db, name, owner_id=owner_id):
             raise LessonConflictError("Tên danh mục đã tồn tại.")
 
         object_key = await self._upload_image(image, "lesson-categories")
         category = LessonCategory(
+            expert_id=owner_id,
             name=name,
             description=data.description.strip() if data.description else None,
             order=data.order,
@@ -174,7 +217,7 @@ class LessonService:
             db.rollback()
             self._cleanup_uploaded_image(self.media, object_key)
             raise
-        return self._category_data(category)
+        return self._category_data(category, user)
 
     async def update_category(
         self,
@@ -182,14 +225,16 @@ class LessonService:
         category_id: int,
         data: LessonCategoryInput,
         image: UploadFile | None,
+        user: User,
     ) -> dict:
-        category = self.repository.get_category(db, category_id)
-        if not category:
-            raise LessonNotFoundError("Không tìm thấy danh mục bài học.")
+        category = self._editable_category(db, category_id, user)
         name = data.name.strip()
         if not name:
             raise ValueError("Tên danh mục không được để trống.")
-        if self.repository.category_name_exists(db, name, exclude_id=category_id):
+        # Chủ sở hữu không đổi khi cập nhật (kể cả khi Admin sửa danh mục của Expert)
+        if self.repository.category_name_exists(
+            db, name, owner_id=category.expert_id, exclude_id=category_id
+        ):
             raise LessonConflictError("Tên danh mục đã tồn tại.")
 
         old_image = category.image
@@ -211,12 +256,10 @@ class LessonService:
             raise
         if new_image and old_image != new_image:
             self._safe_delete_image(self.media, old_image, "lesson-categories/")
-        return self._category_data(category)
+        return self._category_data(category, user)
 
-    def delete_category(self, db: Session, category_id: int) -> None:
-        category = self.repository.get_category(db, category_id)
-        if not category:
-            raise LessonNotFoundError("Không tìm thấy danh mục bài học.")
+    def delete_category(self, db: Session, category_id: int, user: User) -> None:
+        category = self._editable_category(db, category_id, user)
         if self.repository.count_category_lessons(db, category_id):
             raise LessonConflictError(
                 "Không thể xóa danh mục đang có bài học. Hãy chuyển hoặc xóa các bài học trước."
@@ -235,8 +278,12 @@ class LessonService:
         level: str | None,
         is_published: bool | None,
         search: str | None,
-        creator_id: int | None = None,
+        user: User,
+        mine: bool = False,
     ):
+        """Expert: luôn chỉ bài học của mình (bỏ qua tham số client).
+        Admin: tất cả, hoặc chỉ bài của mình khi mine=True."""
+        creator_id = user.id if (mine or not is_admin(user)) else None
         lessons, total = self.repository.list_lessons(
             db,
             skip=skip,
@@ -251,11 +298,8 @@ class LessonService:
             skip, limit, total
         )
 
-    def get_lesson(self, db: Session, lesson_id: int) -> dict:
-        lesson = self.repository.get_lesson(db, lesson_id)
-        if not lesson:
-            raise LessonNotFoundError("Không tìm thấy bài học.")
-        return self._lesson_data(lesson)
+    def get_lesson(self, db: Session, lesson_id: int, user: User) -> dict:
+        return self._lesson_data(self._owned_lesson(db, lesson_id, user))
 
     def get_lesson_detail(self, db: Session, lesson_id: int) -> dict:
         """Return full lesson data including vocabulary list."""
@@ -279,8 +323,7 @@ class LessonService:
         current_user: User,
         image: UploadFile | None,
     ) -> dict:
-        if not self.repository.get_category(db, data.category_id):
-            raise LessonCategoryNotFoundError("Danh mục bài học không tồn tại.")
+        self._selectable_category(db, data.category_id, current_user)
         title = data.title.strip()
         if not title:
             raise ValueError("Tên chủ đề không được để trống.")
@@ -312,12 +355,11 @@ class LessonService:
         lesson_id: int,
         data: LessonInput,
         image: UploadFile | None,
+        user: User,
     ) -> dict:
-        lesson = self.repository.get_lesson(db, lesson_id)
-        if not lesson:
-            raise LessonNotFoundError("Không tìm thấy bài học.")
-        if not self.repository.get_category(db, data.category_id):
-            raise LessonCategoryNotFoundError("Danh mục bài học không tồn tại.")
+        # creator_id không bao giờ đổi khi cập nhật → không thể chiếm quyền sở hữu
+        lesson = self._owned_lesson(db, lesson_id, user)
+        self._selectable_category(db, data.category_id, user)
         title = data.title.strip()
         if not title:
             raise ValueError("Tên chủ đề không được để trống.")
@@ -348,12 +390,7 @@ class LessonService:
         Tái sử dụng trạng thái 'pending' có sẵn để bài học quay lại hàng đợi
         duyệt của Admin. Không thay đổi trạng thái duyệt của từ vựng.
         """
-        lesson = self.repository.get_lesson(db, lesson_id)
-        if not lesson:
-            raise LessonNotFoundError("Không tìm thấy bài học.")
-        role_name = current_user.role.name.upper() if current_user.role else ""
-        if role_name != "ADMIN" and lesson.creator_id != current_user.id:
-            raise LessonAccessDeniedError("Bạn không có quyền gửi duyệt lại bài học này.")
+        lesson = self._owned_lesson(db, lesson_id, current_user)
         if lesson.approval_status != "rejected":
             raise LessonConflictError("Chỉ có thể gửi duyệt lại bài học đang bị từ chối.")
         lesson.approval_status = "pending"
@@ -368,10 +405,8 @@ class LessonService:
             raise
         return self._lesson_data(lesson)
 
-    def delete_lesson(self, db: Session, lesson_id: int) -> None:
-        lesson = self.repository.get_lesson(db, lesson_id)
-        if not lesson:
-            raise LessonNotFoundError("Không tìm thấy bài học.")
+    def delete_lesson(self, db: Session, lesson_id: int, user: User) -> None:
+        lesson = self._owned_lesson(db, lesson_id, user)
         if self.repository.has_lesson_references(db, lesson_id):
             raise LessonConflictError(
                 "Không thể xóa bài học đang có từ vựng, bình luận, đánh giá hoặc gợi ý luyện tập."
