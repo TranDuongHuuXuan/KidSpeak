@@ -5,6 +5,10 @@ import AdminIcon from '../admin/AdminIcon.vue'
 import { expertData } from '../../data/expertMockData'
 import { authStore } from '../../stores/authStore'
 import { useChatStore } from '../../stores/chatStore'
+import { useCurrentAccount } from '../../composable/useCurrentAccount'
+
+const { name: accountName, initials, roleLabel, avatarUrl, loadAvatar } = useCurrentAccount()
+loadAvatar()
 
 defineProps({ title: { type: String, required: true } })
 const emit = defineEmits(['toggle-menu'])
@@ -62,8 +66,13 @@ async function logout() {
           <RouterLink :to="{ name: 'ExpertMessages' }" class="mt-3 block text-center text-xs font-semibold text-blue-600" @click="notificationsOpen = false">Mở hộp thư</RouterLink>
         </div>
       </div>
-      <div class="hidden text-right sm:block"><p class="text-sm font-semibold text-slate-700">Trần Thị Ngọc</p><p class="text-xs text-slate-400">Giảng viên</p></div>
-      <div class="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">TN</div>
+      <RouterLink :to="{ name: 'ExpertProfile' }" class="flex items-center gap-3 rounded-xl p-1 transition hover:bg-slate-50" title="Hồ sơ cá nhân">
+        <div class="hidden max-w-[180px] text-right sm:block"><p class="truncate text-sm font-semibold text-slate-700">{{ accountName }}</p><p class="truncate text-xs text-slate-400">{{ roleLabel || 'Giảng viên' }}</p></div>
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-xs font-bold text-blue-700">
+          <img v-if="avatarUrl" :src="avatarUrl" :alt="`Ảnh đại diện ${accountName}`" class="h-full w-full object-cover" />
+          <span v-else>{{ initials }}</span>
+        </div>
+      </RouterLink>
       <button type="button" class="hidden rounded-xl p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 sm:block" title="Đăng xuất" aria-label="Đăng xuất" @click="logout"><AdminIcon name="logout" :size="18" /></button>
     </div>
   </header>

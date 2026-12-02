@@ -103,6 +103,11 @@ class User(Base):
         back_populates="student",
         cascade="all, delete-orphan",
     )
+    learning_resources = relationship(
+        "LearningResource",
+        back_populates="expert",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User id={self.id} email={self.email!r}>"

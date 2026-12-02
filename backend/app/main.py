@@ -18,6 +18,7 @@ from app.controller.chat_controller import chat_router
 from app.controller.chat_ws_controller import chat_ws_router
 from app.controller.student_lesson_controller import student_lesson_router
 from app.controller.vocabulary_controller import vocabulary_router
+from app.controller.expert_student_controller import expert_student_router
 from app.core.logger import logger
 from app.middleware.auth_middleware import AuthMiddleware
 
@@ -136,6 +137,7 @@ app.include_router(chat_router, prefix=API_PREFIX)
 app.include_router(chat_ws_router, prefix=API_PREFIX)
 app.include_router(student_lesson_router, prefix=API_PREFIX)
 app.include_router(vocabulary_router, prefix=API_PREFIX)
+app.include_router(expert_student_router, prefix=API_PREFIX)
 app.add_middleware(AuthMiddleware, api_prefix=API_PREFIX)
 
 # Cấu hình CORS
