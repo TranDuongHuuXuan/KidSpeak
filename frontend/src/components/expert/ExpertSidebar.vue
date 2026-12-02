@@ -4,6 +4,7 @@ import AdminIcon from '../admin/AdminIcon.vue'
 import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import logo from '../../assets/logo_project.png'
 import { authStore } from '../../stores/authStore'
+import { useCurrentAccount } from '../../composable/useCurrentAccount'
 
 defineProps({
   mobileOpen: { type: Boolean, default: false },
@@ -12,6 +13,8 @@ defineProps({
 
 const emit = defineEmits(['navigate', 'close', 'toggle-collapse'])
 const router = useRouter()
+const { name: accountName, initials, roleLabel, email, avatarUrl, loadAvatar } = useCurrentAccount()
+loadAvatar()
 
 const groups = [
   { title: 'Tổng quan', links: [{ name: 'ExpertDashboard', label: 'Dashboard', icon: 'dashboard' }] },
@@ -98,11 +101,16 @@ async function logout() {
 
     <div class="border-t border-slate-100 p-3">
       <div class="flex items-center gap-3 rounded-xl bg-slate-50 p-2.5" :class="{ 'justify-center': collapsed }">
-        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">TN</div>
-        <div v-if="!collapsed" class="min-w-0 flex-1">
-          <p class="truncate text-xs font-bold text-slate-800">Trần Thị Ngọc</p>
-          <p class="truncate text-[11px] text-slate-500">Giảng viên</p>
-        </div>
+        <RouterLink :to="{ name: 'ExpertProfile' }" class="flex min-w-0 flex-1 items-center gap-3" :class="{ 'justify-center': collapsed }" :title="collapsed ? accountName : 'Hồ sơ cá nhân'" @click="emit('navigate')">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-xs font-bold text-blue-700">
+            <img v-if="avatarUrl" :src="avatarUrl" :alt="`Ảnh đại diện ${accountName}`" class="h-full w-full object-cover" />
+            <span v-else>{{ initials }}</span>
+          </div>
+          <div v-if="!collapsed" class="min-w-0 flex-1">
+            <p class="truncate text-xs font-bold text-slate-800">{{ accountName }}</p>
+            <p class="truncate text-[11px] text-slate-500">{{ email || roleLabel || 'Giảng viên' }}</p>
+          </div>
+        </RouterLink>
         <button v-if="!collapsed" type="button" class="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-rose-600" title="Đăng xuất" aria-label="Đăng xuất" @click="logout"><AdminIcon name="logout" :size="17" /></button>
       </div>
     </div>
