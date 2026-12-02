@@ -35,7 +35,7 @@ function submit() {
       </label>
       <div>
         <span class="text-sm font-semibold text-slate-700">Thay tệp (không bắt buộc)</span>
-        <p class="mt-1 text-xs text-slate-500">Hiện tại: {{ resource.name }}.{{ resource.ext }} · {{ formatSize(resource.size) }}</p>
+        <p class="mt-1 text-xs text-slate-500">Hiện tại: {{ resource.name }}{{ resource.ext ? `.${resource.ext}` : '' }} · {{ formatSize(resource.size) }}</p>
         <label class="mt-2 flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 px-4 py-7 text-center transition hover:border-blue-400 hover:bg-blue-50/40">
           <AdminIcon name="upload" :size="26" class="text-blue-500" />
           <span v-if="file" class="text-sm font-semibold text-slate-700">{{ file.name }} · {{ formatSize(file.size) }}</span>

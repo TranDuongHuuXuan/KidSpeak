@@ -7,7 +7,11 @@ import { TONE_CLASS } from './resourceTheme'
 const props = defineProps({ resource: { type: Object, required: true } })
 const meta = computed(() => typeOf(props.resource.type))
 const tone = computed(() => TONE_CLASS[meta.value.tone])
-const imageSrc = computed(() => (props.resource.type === 'image' ? placeholderImage(props.resource.name, meta.value.tone) : ''))
+// Ảnh thật (presigned URL từ API) nếu có, ngược lại dùng ảnh giả lập
+const imageSrc = computed(() => {
+  if (props.resource.type !== 'image') return ''
+  return props.resource.url || placeholderImage(props.resource.name, meta.value.tone)
+})
 </script>
 
 <template>
