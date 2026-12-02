@@ -93,7 +93,7 @@ const routes = [
       { path: 'learning-paths', name: 'ExpertPaths', component: ExpertWorkspace, meta: { title: 'Lộ trình học tập', expertSection: 'paths', role: 'Expert' } },
       { path: 'progress', name: 'ExpertProgress', component: ExpertWorkspace, meta: { title: 'Tiến độ học tập', expertSection: 'progress', role: 'Expert' } },
       { path: 'students', name: 'ExpertStudents', component: ExpertWorkspace, meta: { title: 'Theo dõi học viên', expertSection: 'students', role: 'Expert' } },
-      { path: 'resources', name: 'ExpertResources', component: ExpertWorkspace, meta: { title: 'Kho học liệu', expertSection: 'resources', role: 'Expert' } },
+      { path: 'resources', name: 'ExpertResources', component: () => import('../views/expert/ExpertResources.vue'), meta: { title: 'Kho học liệu', role: 'Expert' } },
       { path: 'messages', name: 'ExpertMessages', component: () => import('../views/expert/ExpertChat.vue'), meta: { title: 'Tin nhắn', role: 'Expert' } },
       // Đường dẫn cũ: hộp thư Admin đã gộp vào trang Tin nhắn chung.
       { path: 'admin-messages', name: 'ExpertAdminMessages', redirect: { name: 'ExpertMessages' } },
@@ -132,6 +132,7 @@ const routes = [
       { path: 'lessons', name: 'AdminLessons', component: AdminLessons, meta: { title: 'Kiểm duyệt bài học' } },
       { path: 'notifications', name: 'AdminNotifications', component: AdminNotifications, meta: { title: 'Thông báo hệ thống' } },
       { path: 'settings', name: 'AdminSettings', component: AdminSettings, meta: { title: 'Cấu hình hệ thống' } },
+      { path: 'resource-review', name: 'AdminResourceReview', component: () => import('../views/admin/AdminResourceReview.vue'), meta: { title: 'Duyệt kho học liệu' } },
       { path: 'summary', name: 'AdminSummary', component: AdminSummary, meta: { title: 'Tổng hợp' } },
     ],
   },

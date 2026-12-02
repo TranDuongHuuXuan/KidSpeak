@@ -28,6 +28,7 @@ from app.models.conversation_participant import ConversationParticipant  # noqa:
 from app.models.message import Message                             # noqa: F401
 from app.models.message_attachment import MessageAttachment        # noqa: F401
 from app.models.message_hidden import MessageHidden                # noqa: F401
+from app.models.learning_resource import LearningResource          # noqa: F401
 
 __all__ = [
     "Base",
@@ -57,4 +58,5 @@ __all__ = [
     "Message",
     "MessageAttachment",
     "MessageHidden",
+    "LearningResource",
 ]
