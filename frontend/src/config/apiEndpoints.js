@@ -13,4 +13,5 @@ export const API_ENDPOINTS = Object.freeze({
   STUDENT_LESSONS: '/student/lessons',
   VOCABULARY: '/vocabularies',
   EXPERT_STUDENTS: '/expert/students',
+  EXPERT_LEARNING_RESOURCES: '/expert/learning-resources',
 })
