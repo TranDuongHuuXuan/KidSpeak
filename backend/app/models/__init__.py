@@ -30,6 +30,10 @@ from app.models.message_attachment import MessageAttachment        # noqa: F401
 from app.models.message_hidden import MessageHidden                # noqa: F401
 from app.models.learning_resource import LearningResource          # noqa: F401
 from app.models.resource_usage import ResourceUsage                # noqa: F401
+from app.models.learning_path import LearningPath                  # noqa: F401
+from app.models.learning_path_topic import LearningPathTopic       # noqa: F401
+from app.models.student_learning_path import StudentLearningPath   # noqa: F401
+from app.models.student_topic_progress import StudentTopicProgress # noqa: F401
 
 __all__ = [
     "Base",
@@ -61,4 +65,8 @@ __all__ = [
     "MessageHidden",
     "LearningResource",
     "ResourceUsage",
+    "LearningPath",
+    "LearningPathTopic",
+    "StudentLearningPath",
+    "StudentTopicProgress",
 ]
