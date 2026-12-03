@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     media_image_max_bytes: int = Field(default=5 * 1024 * 1024, alias="MEDIA_IMAGE_MAX_BYTES")
     media_audio_max_bytes: int = Field(default=25 * 1024 * 1024, alias="MEDIA_AUDIO_MAX_BYTES")
 
+    # Lộ trình học tập (thang điểm 0–100)
+    # Điểm trung bình lộ trình tối thiểu để tự động lên cấp.
+    level_up_min_avg_score: float = Field(default=70.0, alias="LEVEL_UP_MIN_AVG_SCORE")
+    # Một từ được tính là "xong" khi điểm cao nhất của học sinh đạt ngưỡng này.
+    word_completed_min_score: float = Field(default=50.0, alias="WORD_COMPLETED_MIN_SCORE")
+
     # Cấu hình nạp .env (Tương thích Pydantic v2 & pydantic-settings)
     model_config = SettingsConfigDict(
         env_file=".env",

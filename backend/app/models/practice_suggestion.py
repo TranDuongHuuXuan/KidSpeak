@@ -30,6 +30,13 @@ class PracticeSuggestion(Base):
         nullable=False,
         index=True,
     )
+    # Gợi ý thuộc lộ trình nào (tùy chọn); NULL = gợi ý lẻ.
+    path_id = Column(
+        Integer,
+        ForeignKey("learning_paths.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     content = Column(Text, nullable=True)
     is_read = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
@@ -45,6 +52,7 @@ class PracticeSuggestion(Base):
         back_populates="suggestions_received",
     )
     lesson = relationship("Lesson", back_populates="practice_suggestions")
+    path = relationship("LearningPath")
 
     def __repr__(self) -> str:
         return (
