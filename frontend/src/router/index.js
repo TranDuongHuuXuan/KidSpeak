@@ -90,9 +90,10 @@ const routes = [
       { path: 'lessons/:lessonId/vocabularies', name: 'ExpertLessonVocabularies', component: () => import('../views/expert/ExpertVocabularies.vue'), meta: { title: 'Quản lý từ vựng', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
       { path: 'topics', name: 'ExpertTopics', component: ExpertWorkspace, meta: { title: 'Quản lý chủ đề', expertSection: 'topics', role: 'Expert' } },
       { path: 'vocabulary', name: 'ExpertVocabulary', component: () => import('../views/expert/ExpertVocabularies.vue'), meta: { title: 'Quản lý từ vựng', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
-      { path: 'learning-paths', name: 'ExpertPaths', component: ExpertWorkspace, meta: { title: 'Lộ trình học tập', expertSection: 'paths', role: 'Expert' } },
-      { path: 'progress', name: 'ExpertProgress', component: ExpertWorkspace, meta: { title: 'Tiến độ học tập', expertSection: 'progress', role: 'Expert' } },
-      { path: 'students', name: 'ExpertStudents', component: ExpertWorkspace, meta: { title: 'Theo dõi học viên', expertSection: 'students', role: 'Expert' } },
+      { path: 'learning-paths', name: 'ExpertPaths', component: () => import('../views/expert/ExpertLearningPaths.vue'), meta: { title: 'Lộ trình học tập', requiresAuth: true, roles: ['EXPERT'] } },
+      { path: 'progress', name: 'ExpertProgress', component: () => import('../views/expert/ExpertStudents.vue'), meta: { title: 'Tiến độ học tập', requiresAuth: true, roles: ['EXPERT'] } },
+      { path: 'students', name: 'ExpertStudents', component: () => import('../views/expert/ExpertStudents.vue'), meta: { title: 'Theo dõi học viên', requiresAuth: true, roles: ['EXPERT'] } },
+      { path: 'students/:studentId(\d+)/learning-paths', name: 'ExpertStudentProfile', component: () => import('../views/expert/ExpertStudentProfile.vue'), meta: { title: 'Hồ sơ học viên', requiresAuth: true, roles: ['EXPERT'] } },
       { path: 'resources', name: 'ExpertResources', component: () => import('../views/expert/ExpertResources.vue'), meta: { title: 'Kho học liệu', role: 'Expert' } },
       { path: 'messages', name: 'ExpertMessages', component: () => import('../views/expert/ExpertChat.vue'), meta: { title: 'Tin nhắn', role: 'Expert' } },
       // Đường dẫn cũ: hộp thư Admin đã gộp vào trang Tin nhắn chung.
@@ -109,6 +110,7 @@ const routes = [
     children: [
       { path: 'dashboard', name: 'StudentDashboard', component: () => import('../views/student/StudentDashboard.vue'), meta: { title: 'Tổng quan', role: 'Student' } },
       { path: 'topics', name: 'StudentTopics', component: () => import('../views/student/StudentTopics.vue'), meta: { title: 'Chủ đề học tập', role: 'Student' } },
+      { path: 'paths/:pathId(\d+)', name: 'StudentPathDetail', component: () => import('../views/student/StudentPathDetail.vue'), meta: { title: 'Lộ trình học tập', role: 'Student' } },
       { path: 'topics/:topicSlug', name: 'StudentTopicDetail', component: () => import('../views/student/StudentTopicDetail.vue'), meta: { title: 'Chi tiết chủ đề', role: 'Student' } },
       { path: 'topics/:topicSlug/practice/:wordId', name: 'StudentPronunciationPractice', component: () => import('../views/student/StudentPronunciation.vue'), meta: { title: 'Luyện phát âm', role: 'Student' } },
       { path: 'pronunciation', name: 'StudentPronunciation', component: () => import('../views/student/StudentTopics.vue'), meta: { title: 'Luyện phát âm', role: 'Student' } },

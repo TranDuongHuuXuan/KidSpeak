@@ -1,20 +1,40 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import { expertData } from '../../data/expertMockData'
 import { useChatStore } from '../../stores/chatStore'
+import { initialsOf } from '../../composable/useCurrentAccount'
+import { expertStudentService } from '../../services/expertStudentService'
+import { expertLearningPathService } from '../../services/expertLearningPathService'
 
 const router = useRouter()
 const chatStore = useChatStore()
-const needsHelp = computed(() => expertData.students.filter((student) => student.status === 'Cần hỗ trợ'))
+// Học viên & lộ trình lấy từ API thật; các số liệu còn lại vẫn là dữ liệu minh họa.
+const recentStudents = ref([])
+const studentTotal = ref(null)
+const paths = ref([])
+
+onMounted(async () => {
+  const [studentsResult, pathsResult] = await Promise.allSettled([
+    expertStudentService.list({ skip: 0, limit: 5 }),
+    expertLearningPathService.list(),
+  ])
+  if (studentsResult.status === 'fulfilled') {
+    recentStudents.value = studentsResult.value?.data || []
+    studentTotal.value = studentsResult.value?.pagination?.total ?? recentStudents.value.length
+  }
+  if (pathsResult.status === 'fulfilled') paths.value = pathsResult.value || []
+})
+
+const standardReady = computed(() => paths.value.filter((path) => path.path_type === 'STANDARD' && path.main_topic_count > 0).length)
+const personalActive = computed(() => paths.value.filter((path) => path.path_type === 'PERSONAL' && path.status === 'ACTIVE').length)
 const stats = computed(() => [
   { label: 'Chủ đề quản lý', value: expertData.topics.length, note: 'Tất cả trạng thái', icon: 'lessons', iconClass: 'bg-violet-50 text-violet-600' },
   { label: 'Từ vựng', value: expertData.vocabulary.length, note: 'Trong các chủ đề của bạn', icon: 'book', iconClass: 'bg-sky-50 text-sky-600' },
-  { label: 'Học viên phụ trách', value: expertData.students.length, note: 'Được phân công', icon: 'users', iconClass: 'bg-blue-50 text-blue-600' },
-  { label: 'Đang học', value: expertData.students.filter((student) => student.progress > 0).length, note: 'Có hoạt động học tập', icon: 'chart', iconClass: 'bg-emerald-50 text-emerald-600' },
-  { label: 'Cần hỗ trợ', value: needsHelp.value.length, note: 'Ưu tiên theo dõi', icon: 'bell', iconClass: 'bg-amber-50 text-amber-600' },
-  { label: 'Lộ trình triển khai', value: expertData.paths.filter((path) => path.status === 'Đang triển khai').length, note: 'Đang áp dụng cho học viên', icon: 'route', iconClass: 'bg-rose-50 text-rose-600' },
+  { label: 'Học viên phụ trách', value: studentTotal.value ?? '—', note: 'Được phân công', icon: 'users', iconClass: 'bg-blue-50 text-blue-600' },
+  { label: 'Lộ trình chuẩn có nội dung', value: `${standardReady.value}/3`, note: 'Cơ bản · Trung bình · Cao cấp', icon: 'route', iconClass: 'bg-emerald-50 text-emerald-600' },
+  { label: 'Lộ trình riêng đang áp dụng', value: personalActive.value, note: 'Tối đa 3 lộ trình / học viên', icon: 'target', iconClass: 'bg-rose-50 text-rose-600' },
 ])
 
 const quickActions = [
@@ -85,16 +105,16 @@ function openRoute(name, query) {
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
       <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div><h3 class="font-bold text-slate-800">Học viên cần hỗ trợ</h3><p class="mt-1 text-xs text-slate-400">Theo dõi các trường hợp cần ưu tiên</p></div>
-          <RouterLink :to="{ name: 'ExpertProgress', query: { status: 'Cần hỗ trợ' } }" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Xem tất cả</RouterLink>
+          <div><h3 class="font-bold text-slate-800">Học viên của bạn</h3><p class="mt-1 text-xs text-slate-400">Xếp cấp, quản lý lộ trình riêng và xem tiến độ</p></div>
+          <RouterLink :to="{ name: 'ExpertStudents' }" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Xem tất cả</RouterLink>
         </div>
-        <div v-if="needsHelp.length" class="divide-y divide-slate-100">
-          <div v-for="student in needsHelp" :key="student.id" class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-            <div class="flex min-w-0 items-center gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold" :class="student.color">{{ student.initials }}</span><div class="min-w-0"><p class="truncate text-sm font-semibold text-slate-700">{{ student.name }}</p><p class="mt-0.5 truncate text-xs text-slate-400">{{ student.path }} · {{ student.lastActive }}</p></div></div>
-            <div class="flex items-center gap-3"><span class="hidden text-right sm:block"><strong class="block text-sm text-slate-700">{{ student.progress }}%</strong><span class="text-[11px] text-slate-400">tiến độ</span></span><RouterLink :to="{ name: 'ExpertMessages', query: { student: student.id } }" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-blue-200 hover:text-blue-700">Nhắn tin</RouterLink></div>
+        <div v-if="recentStudents.length" class="divide-y divide-slate-100">
+          <div v-for="student in recentStudents" :key="student.id" class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+            <div class="flex min-w-0 items-center gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-xs font-bold text-blue-700"><img v-if="student.avatar_url" :src="student.avatar_url" alt="" class="h-full w-full object-cover" /><span v-else>{{ initialsOf(student.full_name) }}</span></span><div class="min-w-0"><p class="truncate text-sm font-semibold text-slate-700">{{ student.full_name }}</p><p class="mt-0.5 truncate text-xs text-slate-400">{{ student.email }}</p></div></div>
+            <RouterLink :to="{ name: 'ExpertStudentProfile', params: { studentId: student.id } }" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-blue-200 hover:text-blue-700">Lộ trình & tiến độ</RouterLink>
           </div>
         </div>
-        <div v-else class="px-6 py-10 text-center text-sm text-slate-500">Chưa có học viên cần hỗ trợ.</div>
+        <div v-else class="px-6 py-10 text-center text-sm text-slate-500">Chưa có học viên được phân công.</div>
       </article>
 
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
