@@ -12,6 +12,7 @@ from app.core.security import normalize_role_name
 from app.core.roles import EXPERT_ROLE_ID, EXPERT_ROLE_NAME
 from app.repository.expert_upgrade_repository import ExpertUpgradeRepository
 from app.schemas.expert_upgrade_schema import ExpertUpgradeInput
+from app.service.learning_path_progress_service import ensure_standard_paths
 from app.service.media_storage_service import media_storage_service
 
 
@@ -195,6 +196,8 @@ class ExpertUpgradeService:
             applicant.role_id = expert_role.id
             request.status = "activated"
             request.activated_at = datetime.utcnow()
+            # Giảng viên mới luôn có sẵn 3 lộ trình chuẩn rỗng (Cơ bản / Trung cấp / Nâng cao).
+            ensure_standard_paths(db, applicant.id)
             db.commit()
             db.refresh(request)
             return request

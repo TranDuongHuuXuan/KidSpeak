@@ -22,7 +22,7 @@ TOPIC_STATUSES = (TOPIC_NOT_STARTED, TOPIC_IN_PROGRESS, TOPIC_COMPLETED)
 
 
 class StudentTopicProgress(Base):
-    """Tiến độ của học sinh trên một chủ đề (lesson_categories).
+    """Tiến độ của học sinh trên một chủ đề (lessons).
 
     Gắn theo chủ đề chứ không theo lộ trình, nên một chủ đề nằm ở nhiều lộ trình chỉ học một lần.
     completed_words: số từ có điểm cao nhất ≥ WORD_COMPLETED_MIN_SCORE.
@@ -38,14 +38,14 @@ class StudentTopicProgress(Base):
             "completed_words >= 0 AND total_words >= 0 AND completed_words <= total_words",
             name="ck_student_topic_progress_words",
         ),
-        UniqueConstraint("student_id", "category_id", name="uq_student_topic_progress_student_category"),
+        UniqueConstraint("student_id", "lesson_id", name="uq_student_topic_progress_student_lesson"),
     )
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     student_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    category_id = Column(
+    lesson_id = Column(
         Integer,
-        ForeignKey("lesson_categories.id", ondelete="CASCADE"),
+        ForeignKey("lessons.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -63,10 +63,10 @@ class StudentTopicProgress(Base):
     )
 
     student = relationship("User", foreign_keys=[student_id])
-    category = relationship("LessonCategory")
+    lesson = relationship("Lesson")
 
     def __repr__(self) -> str:
         return (
-            f"<StudentTopicProgress student={self.student_id} category={self.category_id} "
+            f"<StudentTopicProgress student={self.student_id} lesson={self.lesson_id} "
             f"{self.completed_words}/{self.total_words} {self.status}>"
         )
