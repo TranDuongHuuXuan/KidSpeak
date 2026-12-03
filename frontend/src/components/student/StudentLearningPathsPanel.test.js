@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 vi.mock('../../stores/authStore', () => ({ authStore: { user: { id: 9 } } }))
+const routeQuery = { query: {} }
+vi.mock('vue-router', () => ({ useRoute: () => routeQuery }))
 vi.mock('../../services/studentTopicService', () => ({ getStudentLearningPaths: vi.fn() }))
 
 const { getStudentLearningPaths } = await import('../../services/studentTopicService')
@@ -53,5 +55,18 @@ describe('StudentLearningPathsPanel', () => {
     expect(wrapper.text()).not.toContain('Riêng của Minh')
     await tabs[1].trigger('click')
     expect(wrapper.text()).toContain('Riêng của Minh')
+  })
+
+  it('preselects the expert tab from ?expert= (Vào học ngay)', async () => {
+    getStudentLearningPaths.mockResolvedValue({
+      experts: [expert(3, 'Lan'), expert(4, 'Minh', { personal_paths: [{ path_id: 9, title: 'Riêng của Minh', progress: 0, completed_topics: 0, total_topics: 2 }] })],
+      continue_learning: null,
+    })
+    routeQuery.query = { expert: '4' }
+    const wrapper = mountPanel()
+    await flushPromises()
+    expect(wrapper.find('[role="tab"][aria-selected="true"]').text()).toContain('Minh')
+    expect(wrapper.text()).toContain('Riêng của Minh')
+    routeQuery.query = {}
   })
 })

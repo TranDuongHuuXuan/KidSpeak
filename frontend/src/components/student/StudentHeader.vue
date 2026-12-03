@@ -2,16 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../admin/AdminIcon.vue'
-import { studentMockDashboard, studentProfile } from '../../data/studentMockData'
-import { studentAccountService } from '../../services/studentAccountService'
 import { authStore } from '../../stores/authStore'
 import { notificationService } from '../../services/notificationService'
+import { useCurrentAccount } from '../../composable/useCurrentAccount'
 
-try {
-  studentAccountService.getProfile()
-} catch (error) {
-  console.error('Không thể tải thông tin học sinh cho header.', error)
-}
+// Tên, ảnh, vai trò lấy từ tài khoản đang đăng nhập (authStore), ảnh dùng chung với sidebar / hồ sơ.
+const { name: accountName, initials, roleLabel, avatarUrl, loadAvatar } = useCurrentAccount()
+loadAvatar()
 
 defineProps({ title: { type: String, required: true } })
 const emit = defineEmits(['toggle-menu'])
@@ -80,11 +77,11 @@ async function logout() {
         <div v-if="notificationsOpen" class="absolute right-0 top-full z-30 mt-3 w-[min(88vw,340px)] rounded-2xl border border-amber-100 bg-white p-4 shadow-xl">
           <div class="flex items-center justify-between">
             <p class="font-bold text-kids-text">Hoạt động mới</p>
-            <span class="text-xs text-slate-400">{{ studentMockDashboard.activities.length }} cập nhật</span>
+            <span class="text-xs text-slate-400">{{ unreadCount }} chưa đọc</span>
           </div>
           <div class="mt-3 space-y-3">
             <button v-for="item in notifications.slice(0, 5)" :key="item.id" type="button" class="flex w-full gap-3 border-t border-slate-100 pt-3 text-left" @click="openNotification(item)"><span class="mt-1 h-2 w-2 shrink-0 rounded-full" :class="item.is_read ? 'bg-slate-300' : 'bg-kids-secondary'"></span><span><span class="block text-xs font-semibold text-slate-700">{{ item.title }}</span><span class="mt-1 block text-[11px] text-slate-500">{{ item.message }}</span></span></button>
-            <p v-if="!notifications.length" class="border-t border-slate-100 pt-3 text-xs text-slate-400">Ch?a c? th?ng b?o.</p>
+            <p v-if="!notifications.length" class="border-t border-slate-100 pt-3 text-xs text-slate-400">Chưa có thông báo.</p>
           </div>
         </div>
       </div>
@@ -92,10 +89,10 @@ async function logout() {
       <div class="relative">
         <button type="button" class="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-amber-50" aria-label="Tài khoản học sinh" :aria-expanded="accountOpen" @click="accountOpen = !accountOpen; notificationsOpen = false">
           <span class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-kids-secondary/25 text-xs font-extrabold text-sky-800">
-            <img v-if="studentProfile.avatar" :src="studentProfile.avatar" :alt="`Ảnh đại diện ${studentProfile.name}`" class="h-full w-full object-cover" />
-            <span v-else>{{ studentProfile.initials }}</span>
+            <img v-if="avatarUrl" :src="avatarUrl" :alt="`Ảnh đại diện ${accountName}`" class="h-full w-full object-cover" />
+            <span v-else>{{ initials }}</span>
           </span>
-          <span class="hidden text-left sm:block"><span class="block max-w-[132px] truncate text-xs font-bold text-kids-text">{{ studentProfile.name }}</span><span class="block text-[11px] text-slate-400">{{ studentProfile.role }}</span></span>
+          <span class="hidden text-left sm:block"><span class="block max-w-[132px] truncate text-xs font-bold text-kids-text">{{ accountName }}</span><span class="block text-[11px] text-slate-400">{{ roleLabel }}</span></span>
           <AdminIcon name="chevronDown" :size="15" class="hidden text-slate-400 sm:block" />
         </button>
         <div v-if="accountOpen" class="absolute right-0 top-full z-30 mt-2 w-48 rounded-2xl border border-amber-100 bg-white p-2 shadow-xl">

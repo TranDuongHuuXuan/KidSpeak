@@ -3,26 +3,29 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import AppPagination from '../../components/common/AppPagination.vue'
+import EnrolledExpertDialog from '../../components/student/teachers/EnrolledExpertDialog.vue'
 import ExpertDetailDrawer from '../../components/student/teachers/ExpertDetailDrawer.vue'
 import ExpertGrid from '../../components/student/teachers/ExpertGrid.vue'
 import { RATING_FILTERS, friendlyError } from '../../components/student/teachers/expertDirectoryFormat'
-import { isEndpointMissing, studentExpertService } from '../../services/studentExpertService'
+import { ENROLLMENT, isEndpointMissing, studentExpertService } from '../../services/studentExpertService'
 
 // "Đăng ký giáo viên học tập": lưới giảng viên + tìm kiếm + phân trang theo API.
 // Từ khóa và trang lưu trên URL (?q=&page=) → mở/đóng panel hay tải lại trang đều không mất trạng thái.
 const route = useRoute()
 const router = useRouter()
-const PAGE_SIZE_OPTIONS = [10, 15, 20] // bội số của 5 — lưới 5 cột trên màn hình rộng
+const PAGE_SIZE_OPTIONS = [8, 12, 16] // bội số của 4 — lưới tối đa 4 cột / hàng
 
 const experts = ref([])
 const total = ref(0)
-const limit = ref(10)
+const limit = ref(8)
 const loading = ref(false)
 const errorMessage = ref('')
 const endpointMissing = ref(false)
 const searchInput = ref(String(route.query.q || ''))
 const selected = ref(null)
 const drawerOpen = ref(false)
+// Giảng viên đã tham gia → hỏi "vào học ngay?" trước khi mở chi tiết.
+const enrolledPrompt = ref(null)
 // Lọc theo đánh giá: CHỈ GIAO DIỆN — chưa có API đánh giá nên chưa gửi lên backend.
 const ratingFilter = ref('')
 
@@ -73,8 +76,23 @@ function onPage({ skip, limit: nextLimit }) {
 }
 
 function openExpert(expert) {
+  if (expert.enrollment_status === ENROLLMENT.ENROLLED) {
+    enrolledPrompt.value = expert
+    return
+  }
+  showDetail(expert)
+}
+
+function showDetail(expert) {
+  enrolledPrompt.value = null
   selected.value = expert
   drawerOpen.value = true
+}
+
+// Vào học: trang Chủ đề học tập, chọn sẵn tab lộ trình của giảng viên này.
+function goLearn(expert) {
+  enrolledPrompt.value = null
+  router.push({ name: 'StudentTopics', query: { expert: String(expert.id) } })
 }
 
 function onEnrolled({ expertId, enrollment_status: status }) {
@@ -132,5 +150,12 @@ watch(() => [route.query.q, route.query.page], load, { immediate: true })
     </div>
 
     <ExpertDetailDrawer :open="drawerOpen" :expert="selected" @close="drawerOpen = false" @enrolled="onEnrolled" />
+    <EnrolledExpertDialog
+      v-if="enrolledPrompt"
+      :expert-name="enrolledPrompt.full_name"
+      @learn="goLearn(enrolledPrompt)"
+      @detail="showDetail(enrolledPrompt)"
+      @cancel="enrolledPrompt = null"
+    />
   </section>
 </template>

@@ -9,13 +9,13 @@ defineProps({
   errorMessage: { type: String, default: '' },
   endpointMissing: { type: Boolean, default: false },
   search: { type: String, default: '' },
-  skeletonCount: { type: Number, default: 10 },
+  skeletonCount: { type: Number, default: 8 },
 })
 const emit = defineEmits(['open', 'retry', 'clear-search'])
 </script>
 
 <template>
-  <div v-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true" aria-label="Đang tải danh sách giảng viên">
+  <div v-if="loading" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true" aria-label="Đang tải danh sách giảng viên">
     <div v-for="index in skeletonCount" :key="index" class="overflow-hidden rounded-[22px] border border-amber-100 bg-white">
       <div class="aspect-square w-full animate-pulse bg-slate-100"></div>
       <div class="space-y-2 p-4"><div class="h-4 w-3/4 animate-pulse rounded bg-slate-100"></div><div class="h-3 w-full animate-pulse rounded bg-slate-100"></div><div class="h-3 w-1/2 animate-pulse rounded bg-slate-100"></div><div class="mt-3 h-9 animate-pulse rounded-xl bg-slate-100"></div></div>
@@ -41,7 +41,7 @@ const emit = defineEmits(['open', 'retry', 'clear-search'])
     <button v-if="search" type="button" class="mt-3 text-sm font-bold text-sky-700 underline" @click="emit('clear-search')">Xóa tìm kiếm</button>
   </div>
 
-  <ul v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+  <ul v-else class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     <li v-for="expert in experts" :key="expert.id">
       <ExpertCard :expert="expert" @open="(item, event) => emit('open', item, event)" />
     </li>

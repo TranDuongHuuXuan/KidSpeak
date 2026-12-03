@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { authStore } from '../../stores/authStore'
+import { useCurrentAccount } from '../../composable/useCurrentAccount'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import TeacherUpgradeForm from '../../components/student/TeacherUpgradeForm.vue'
 import { mediaStorageService } from '../../services/mediaStorageService'
@@ -24,6 +25,7 @@ const passwordDraft = ref({ current: '', next: '', confirm: '' })
 const upgradeHistory = ref([])
 const upgradeFormOpen = ref(false)
 const selectedPreviousRequest = ref(null)
+const account = useCurrentAccount()
 const avatarInput = ref(null)
 const selectedAvatarFile = ref(null)
 const avatarRemoved = ref(false)
@@ -163,6 +165,7 @@ async function saveProfile(event) {
       date_of_birth: draft.value.birthDate || null,
     })
     profile.value = mapUserProfile(updated, avatarKey, avatarUrl)
+    account.setAvatar(avatarUrl)
     editing.value = false
     if (draft.value.avatar?.startsWith('blob:')) URL.revokeObjectURL(draft.value.avatar)
     draft.value = null
