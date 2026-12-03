@@ -4,14 +4,11 @@ import AdminIcon from '../admin/AdminIcon.vue'
 import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import { authStore } from '../../stores/authStore'
 import logo from '../../assets/logo_project.png'
-import { studentProfile } from '../../data/studentMockData'
-import { studentAccountService } from '../../services/studentAccountService'
+import { useCurrentAccount } from '../../composable/useCurrentAccount'
 
-try {
-  studentAccountService.getProfile()
-} catch (error) {
-  console.error('Không thể tải thông tin học sinh cho sidebar.', error)
-}
+// Thông tin tài khoản đang đăng nhập (dùng chung với header / trang hồ sơ).
+const { name: accountName, initials, roleLabel, avatarUrl, loadAvatar } = useCurrentAccount()
+loadAvatar()
 
 defineProps({
   mobileOpen: { type: Boolean, default: false },
@@ -103,12 +100,12 @@ async function logout() {
     <div class="border-t border-amber-100 p-3">
       <div class="flex items-center gap-3 rounded-xl bg-kids-bg p-2.5" :class="{ 'justify-center': collapsed }">
         <span class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-kids-secondary/25 text-xs font-extrabold text-sky-800">
-          <img v-if="studentProfile.avatar" :src="studentProfile.avatar" :alt="`Ảnh đại diện ${studentProfile.name}`" class="h-full w-full object-cover" />
-          <span v-else>{{ studentProfile.initials }}</span>
+          <img v-if="avatarUrl" :src="avatarUrl" :alt="`Ảnh đại diện ${accountName}`" class="h-full w-full object-cover" />
+          <span v-else>{{ initials }}</span>
         </span>
         <div v-if="!collapsed" class="min-w-0 flex-1">
-          <p class="truncate text-xs font-bold text-kids-text">{{ studentProfile.name }}</p>
-          <p class="truncate text-[11px] text-slate-500">{{ studentProfile.role }}</p>
+          <p class="truncate text-xs font-bold text-kids-text">{{ accountName }}</p>
+          <p class="truncate text-[11px] text-slate-500">{{ roleLabel }}</p>
         </div>
         <button v-if="!collapsed" type="button" class="rounded-lg p-2 text-slate-500 transition hover:bg-white hover:text-rose-600" title="Đăng xuất" aria-label="Đăng xuất" @click="logout">
           <AdminIcon name="logout" :size="17" />

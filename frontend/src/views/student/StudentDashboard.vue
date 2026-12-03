@@ -1,11 +1,14 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
-import { studentProfile } from '../../data/studentMockData'
+import { useCurrentAccount } from '../../composable/useCurrentAccount'
 import { fetchStudentDashboard } from '../../services/studentService'
 
 const router = useRouter()
+const { user } = useCurrentAccount()
+// Gọi theo tên (từ cuối của họ tên) của tài khoản đang đăng nhập.
+const firstName = computed(() => String(user.value?.full_name || '').trim().split(/\s+/).pop() || 'bạn')
 const dashboard = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
@@ -55,9 +58,9 @@ onMounted(loadDashboard)
         <div class="grid items-center gap-5 md:grid-cols-[minmax(0,1fr)_230px] lg:grid-cols-[minmax(0,1fr)_280px]">
           <div class="max-w-2xl">
             <p class="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-xs font-bold text-amber-800 shadow-sm">
-              <AdminIcon name="sparkles" :size="15" /> {{ studentProfile.grade }} · Sẵn sàng khám phá
+              <AdminIcon name="sparkles" :size="15" /> Sẵn sàng khám phá
             </p>
-            <h2 id="student-greeting" class="mt-4 text-2xl font-extrabold leading-tight text-kids-text sm:text-3xl lg:text-4xl">Xin chào, {{ studentProfile.name.split(' ').slice(-1)[0] }}! <span aria-hidden="true">👋</span></h2>
+            <h2 id="student-greeting" class="mt-4 text-2xl font-extrabold leading-tight text-kids-text sm:text-3xl lg:text-4xl">Xin chào, {{ firstName }}! <span aria-hidden="true">👋</span></h2>
             <p class="mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">Hôm nay chúng ta cùng học thêm những từ mới nhé! Mỗi ngày một chút, con sẽ nói thật tự tin.</p>
             <RouterLink :to="{ name: 'StudentPronunciation' }" class="mt-5 inline-flex items-center gap-2 rounded-xl bg-kids-cta px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-orange-200 transition hover:-translate-y-0.5 hover:bg-orange-600">
               <AdminIcon name="play" :size="17" /> Bắt đầu học

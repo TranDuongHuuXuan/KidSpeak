@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import AdminIcon from '../admin/AdminIcon.vue'
 import LevelUpCelebration from './LevelUpCelebration.vue'
 import { getStudentLearningPaths } from '../../services/studentTopicService'
@@ -8,6 +9,7 @@ import { detectNewlyOpenedLevels, levelLabel, levelState } from '../../utils/lea
 
 // Phần "Lộ trình học tập" của trang Chủ đề: thẻ Học tiếp nào, tab theo giảng viên,
 // thanh cấp độ (✅ ▶️ 🔒 ⏭️) và lộ trình riêng. Dữ liệu: GET /student/learning-paths.
+const route = useRoute()
 const overview = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
@@ -23,7 +25,10 @@ async function load() {
   errorMessage.value = ''
   try {
     overview.value = await getStudentLearningPaths()
-    if (!experts.value.some((e) => e.expert_id === activeExpertId.value)) activeExpertId.value = experts.value[0]?.expert_id ?? null
+    // ?expert=<id> (ví dụ từ màn Đăng ký giáo viên → "Vào học ngay") chọn sẵn tab giảng viên đó.
+    const requested = Number(route.query.expert)
+    if (experts.value.some((e) => e.expert_id === requested)) activeExpertId.value = requested
+    else if (!experts.value.some((e) => e.expert_id === activeExpertId.value)) activeExpertId.value = experts.value[0]?.expert_id ?? null
     celebrate.value = detectNewlyOpenedLevels(overview.value, authStore.user?.id)
   } catch (error) {
     errorMessage.value = error?.message || 'Chưa tải được lộ trình. Con thử lại nhé!'
