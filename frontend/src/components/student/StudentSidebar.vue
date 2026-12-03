@@ -28,6 +28,7 @@ const groups = [
       { name: 'StudentDashboard', label: 'Tổng quan', icon: 'dashboard' },
       { name: 'StudentTopics', label: 'Chủ đề học tập', icon: 'book' },
       { name: 'StudentPronunciation', label: 'Luyện phát âm', icon: 'microphone' },
+      { name: 'StudentTeacherDirectory', label: 'Đăng ký giáo viên học tập', icon: 'education' },
     ],
   },
   {

@@ -110,6 +110,7 @@ const routes = [
     children: [
       { path: 'dashboard', name: 'StudentDashboard', component: () => import('../views/student/StudentDashboard.vue'), meta: { title: 'Tổng quan', role: 'Student' } },
       { path: 'topics', name: 'StudentTopics', component: () => import('../views/student/StudentTopics.vue'), meta: { title: 'Chủ đề học tập', role: 'Student' } },
+      { path: 'teachers', name: 'StudentTeacherDirectory', component: () => import('../views/student/StudentTeacherDirectory.vue'), meta: { title: 'Đăng ký giáo viên học tập', role: 'Student' } },
       { path: 'paths/:pathId(\d+)', name: 'StudentPathDetail', component: () => import('../views/student/StudentPathDetail.vue'), meta: { title: 'Lộ trình học tập', role: 'Student' } },
       { path: 'topics/:topicSlug', name: 'StudentTopicDetail', component: () => import('../views/student/StudentTopicDetail.vue'), meta: { title: 'Chi tiết chủ đề', role: 'Student' } },
       { path: 'topics/:topicSlug/practice/:wordId', name: 'StudentPronunciationPractice', component: () => import('../views/student/StudentPronunciation.vue'), meta: { title: 'Luyện phát âm', role: 'Student' } },
