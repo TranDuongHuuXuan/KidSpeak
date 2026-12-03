@@ -50,7 +50,8 @@ apiClient.interceptors.response.use(
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('kidspeak:auth-expired'))
       }
-    } else if (error.response?.status === 403 && typeof window !== 'undefined') {
+    } else if (error.response?.status === 403 && !error.config?.silentForbidden && typeof window !== 'undefined') {
+      // silentForbidden: màn hình tự hiển thị lỗi 403 (ví dụ chủ đề / cấp độ đang khóa).
       window.dispatchEvent(new CustomEvent('kidspeak:api-forbidden', {
         detail: { message: error.response.data?.detail || 'Bạn không có quyền thực hiện thao tác này.' },
       }))

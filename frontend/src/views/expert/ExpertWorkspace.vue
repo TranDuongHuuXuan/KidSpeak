@@ -21,7 +21,6 @@ const pageSize = 8
 const modalOpen = ref(false)
 const editing = ref(null)
 const selected = ref(null)
-const selectedTab = ref('Tổng quan')
 const form = ref({})
 const account = useCurrentAccount()
 // Ảnh đại diện dùng chung với header/sidebar để đổi ảnh là cập nhật ở mọi nơi.
@@ -91,35 +90,6 @@ const configs = {
       { key: 'status', label: 'Trạng thái', type: 'select', options: ['Bản nháp', 'Đã xuất bản', 'Ẩn'] },
     ],
   },
-  paths: {
-    collection: 'paths',
-    title: 'Lộ trình học tập',
-    description: 'Thiết kế, sắp xếp và theo dõi các lộ trình cho học viên được phân công.',
-    action: 'Tạo lộ trình',
-    columns: [['id', 'Mã lộ trình'], ['title', 'Tên lộ trình'], ['level', 'Cấp độ'], ['topics', 'Chủ đề'], ['students', 'Học viên'], ['duration', 'Thời lượng'], ['status', 'Trạng thái']],
-    fields: [
-      { key: 'title', label: 'Tên lộ trình', required: true },
-      { key: 'description', label: 'Mô tả', type: 'textarea' },
-      { key: 'goal', label: 'Mục tiêu học tập', type: 'textarea' },
-      { key: 'level', label: 'Cấp độ', type: 'select', options: ['Cơ bản', 'Trung cấp', 'Nâng cao'] },
-      { key: 'duration', label: 'Thời gian dự kiến' },
-      { key: 'topics', label: 'Số chủ đề', type: 'number' },
-      { key: 'students', label: 'Số học viên được áp dụng', type: 'number' },
-      { key: 'status', label: 'Trạng thái', type: 'select', options: ['Bản nháp', 'Đang triển khai', 'Đã hoàn thành'] },
-    ],
-  },
-  progress: {
-    collection: 'students',
-    title: 'Tiến độ học tập',
-    description: 'Theo dõi tiến độ và xác định học viên cần được hỗ trợ.',
-    columns: [['id', 'Mã học viên'], ['name', 'Học viên'], ['path', 'Lộ trình'], ['completed', 'Chủ đề hoàn thành'], ['progress', 'Tiến độ'], ['score', 'Điểm luyện tập'], ['pronunciation', 'Phát âm'], ['lastActive', 'Hoạt động gần nhất'], ['status', 'Tình trạng']],
-  },
-  students: {
-    collection: 'students',
-    title: 'Theo dõi học viên',
-    description: 'Xem hồ sơ, lộ trình và lịch sử luyện tập của học viên được phân công.',
-    columns: [['id', 'Mã học viên'], ['name', 'Học viên'], ['className', 'Lớp'], ['path', 'Lộ trình'], ['progress', 'Tiến độ'], ['score', 'Điểm TB'], ['lastActive', 'Hoạt động gần nhất'], ['status', 'Tình trạng']],
-  },
   resources: {
     collection: 'resources',
     title: 'Kho học liệu',
@@ -170,7 +140,6 @@ const filteredRows = computed(() => rawRows.value.filter((row) => {
 }))
 const pageCount = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize)))
 const pageRows = computed(() => filteredRows.value.slice((page.value - 1) * pageSize, page.value * pageSize))
-const detailTabs = ['Tổng quan', 'Lịch sử luyện tập', 'Phân tích phát âm', 'Nhận xét']
 
 watch([search, statusFilter, () => route.query.status], () => { page.value = 1 })
 watch(() => route.query.q, (query) => { search.value = String(query || '') }, { immediate: true })
@@ -194,7 +163,6 @@ function openCreate() {
   })
   if (section.value === 'topics') Object.assign(form.value, { order: expertData.topics.length + 1, words: 0, status: 'Bản nháp' })
   if (section.value === 'vocabulary') Object.assign(form.value, { order: 1, status: 'Bản nháp' })
-  if (section.value === 'paths') Object.assign(form.value, { topics: 0, students: 0, duration: '4 tuần', status: 'Bản nháp' })
   if (section.value === 'resources') Object.assign(form.value, { format: '', status: 'Bản nháp' })
   modalOpen.value = true
 }
@@ -214,7 +182,6 @@ function saveRecord() {
   try {
     const updates = { ...form.value }
     if (section.value === 'topics') updates.createdAt = editing.value?.createdAt || new Date().toISOString().slice(0, 10)
-    if (section.value === 'paths') updates.createdAt = editing.value?.createdAt || new Date().toISOString().slice(0, 10)
     if (section.value === 'resources') updates.updatedAt = new Date().toISOString().slice(0, 10)
     if (editing.value) expertService.update(config.value.collection, editing.value.id, updates)
     else expertService.create(config.value.collection, updates)
@@ -233,27 +200,6 @@ async function removeRecord(row) {
   } catch (error) {
     notifyExpert(error.message || 'Không thể xóa mục này.', 'error')
   }
-}
-
-function viewStudent(student) {
-  selected.value = student
-  selectedTab.value = 'Tổng quan'
-}
-
-// Danh sách học viên ở trang này còn là dữ liệu demo (không có tài khoản thật) nên chỉ mở
-// trang Tin nhắn; khi có dữ liệu thật, truyền { to: <userId> } để mở thẳng hội thoại.
-function messageStudent() {
-  router.push({ name: 'ExpertMessages' })
-}
-
-async function adjustDifficulty(student) {
-  if (!await toast.confirm(`Xác nhận điều chỉnh độ khó cho ${student.name}? Thay đổi này chỉ áp dụng trong dữ liệu demo.`, { title: 'X\u00e1c nh\u1eadn \u0111i\u1ec1u ch\u1ec9nh', confirmText: 'Ti\u1ebfp t\u1ee5c' })) return
-  student.status = 'Đang theo dõi'
-  notifyExpert('Đã cập nhật trạng thái theo dõi trong dữ liệu demo.')
-}
-
-function assignPractice(student) {
-  notifyExpert(`Đã ghi nhận yêu cầu giao bài luyện cho ${student.name} trong phiên demo.`)
 }
 
 function mapAccountProfile(user) {
@@ -348,16 +294,6 @@ function ttsNotice() {
     </div>
 
     <template v-if="config">
-      <div v-if="section === 'progress'" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <article v-for="stat in [
-          { label: 'Tổng học viên', value: expertData.students.length, color: 'text-slate-800' },
-          { label: 'Tiến bộ tốt', value: expertData.students.filter((item) => item.progress >= 60).length, color: 'text-emerald-600' },
-          { label: 'Ổn định', value: expertData.students.filter((item) => item.status === 'Ổn định').length, color: 'text-blue-600' },
-          { label: 'Cần hỗ trợ', value: expertData.students.filter((item) => item.status === 'Cần hỗ trợ').length, color: 'text-amber-600' },
-          { label: 'Không hoạt động', value: expertData.students.filter((item) => item.lastActive.includes('ngày')).length, color: 'text-rose-600' },
-        ]" :key="stat.label" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p class="text-xs font-medium text-slate-500">{{ stat.label }}</p><p class="mt-2 text-2xl font-extrabold" :class="stat.color">{{ stat.value }}</p></article>
-      </div>
-
       <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <label class="flex h-10 w-full items-center gap-2 rounded-xl border border-slate-200 px-3 text-slate-400 sm:max-w-sm">
@@ -396,15 +332,9 @@ function ttsNotice() {
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 text-right">
                   <div class="flex justify-end gap-1">
-                    <button v-if="section === 'students' || section === 'progress'" type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Xem hồ sơ học viên" aria-label="Xem hồ sơ học viên" @click="viewStudent(row)"><AdminIcon name="eye" :size="16" /></button>
-                    <button v-if="section === 'students' || section === 'progress'" type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Nhắn tin" aria-label="Nhắn tin" @click="messageStudent(row)"><AdminIcon name="message" :size="16" /></button>
-                    <button v-if="section === 'students' || section === 'progress'" type="button" class="rounded-lg p-2 text-slate-400 hover:bg-amber-50 hover:text-amber-600" title="Điều chỉnh độ khó" aria-label="Điều chỉnh độ khó" @click="adjustDifficulty(row)"><AdminIcon name="filter" :size="16" /></button>
-                    <button v-if="section === 'students' || section === 'progress'" type="button" class="rounded-lg p-2 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600" title="Giao bài luyện tập" aria-label="Giao bài luyện tập" @click="assignPractice(row)"><AdminIcon name="check" :size="16" /></button>
-                    <template v-else>
-                      <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Xem chi tiết" aria-label="Xem chi tiết" @click="selected = row"><AdminIcon name="eye" :size="16" /></button>
-                      <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Chỉnh sửa" aria-label="Chỉnh sửa" @click="openEdit(row)"><AdminIcon name="edit" :size="16" /></button>
-                      <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Xóa" aria-label="Xóa" @click="removeRecord(row)"><AdminIcon name="delete" :size="16" /></button>
-                    </template>
+                    <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Xem chi tiết" aria-label="Xem chi tiết" @click="selected = row"><AdminIcon name="eye" :size="16" /></button>
+                    <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Chỉnh sửa" aria-label="Chỉnh sửa" @click="openEdit(row)"><AdminIcon name="edit" :size="16" /></button>
+                    <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Xóa" aria-label="Xóa" @click="removeRecord(row)"><AdminIcon name="delete" :size="16" /></button>
                   </div>
                 </td>
               </tr>
@@ -552,20 +482,7 @@ function ttsNotice() {
     <div v-if="selected" class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4" @click.self="selected = null">
       <section class="my-auto max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
         <div class="flex items-start justify-between border-b border-slate-100 p-5 sm:p-6"><div><p class="text-xs font-semibold text-blue-600">{{ selected.id }}</p><h3 class="mt-1 text-xl font-bold text-slate-800">{{ selected.name || selected.title || selected.word }}</h3><p v-if="selected.path" class="mt-1 text-sm text-slate-500">{{ selected.path }}</p></div><button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Đóng" @click="selected = null"><AdminIcon name="close" /></button></div>
-        <template v-if="selected.progress !== undefined">
-          <div class="flex gap-2 overflow-x-auto border-b border-slate-100 px-4 pt-3 sm:px-6"><button v-for="tab in detailTabs" :key="tab" type="button" class="whitespace-nowrap border-b-2 px-2 py-2 text-xs font-semibold" :class="selectedTab === tab ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500'" @click="selectedTab = tab">{{ tab }}</button></div>
-          <div class="space-y-4 p-5 sm:p-6">
-            <template v-if="selectedTab === 'Tổng quan'">
-              <div class="grid gap-3 sm:grid-cols-3"><div class="rounded-xl bg-slate-50 p-4"><p class="text-xs text-slate-400">Tiến độ</p><p class="mt-1 text-xl font-bold text-slate-800">{{ selected.progress }}%</p></div><div class="rounded-xl bg-slate-50 p-4"><p class="text-xs text-slate-400">Điểm luyện tập</p><p class="mt-1 text-xl font-bold text-slate-800">{{ selected.score }}/100</p></div><div class="rounded-xl bg-slate-50 p-4"><p class="text-xs text-slate-400">Phát âm</p><p class="mt-1 text-xl font-bold text-slate-800">{{ selected.pronunciation }}/100</p></div></div>
-              <p class="text-sm text-slate-600">Đã hoàn thành {{ selected.completed }} trên {{ selected.total }} chủ đề · Lần học gần nhất: {{ selected.lastActive }}.</p>
-            </template>
-            <template v-else-if="selectedTab === 'Lịch sử luyện tập'"><div class="rounded-xl border border-slate-200 p-4"><p class="text-sm font-semibold text-slate-700">Hoạt động gần đây</p><p class="mt-2 text-sm text-slate-500">{{ selected.lastActive }} · {{ selected.path }} · Điểm {{ selected.score }}/100</p><p class="mt-2 text-xs text-slate-400">Lịch sử chi tiết sẽ hiển thị sau khi backend cung cấp dữ liệu luyện tập.</p></div></template>
-            <template v-else-if="selectedTab === 'Phân tích phát âm'"><div class="rounded-xl border border-slate-200 p-4"><p class="text-sm font-semibold text-slate-700">Kết quả phát âm hiện tại: {{ selected.pronunciation }}/100</p><div class="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-500" :style="{ width: `${selected.pronunciation}%` }"></div></div><p class="mt-3 text-xs text-slate-400">Phân tích từng âm cần tích hợp dịch vụ chấm phát âm ở backend.</p></div></template>
-            <template v-else><label class="block text-xs font-semibold text-slate-600">Ghi chú giảng viên<textarea rows="3" class="mt-2 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-blue-400" placeholder="Nhập ghi chú trong phiên làm việc..."></textarea></label></template>
-          </div>
-          <div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 p-4"><button type="button" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600" @click="messageStudent(selected)">Nhắn tin</button><button type="button" class="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700" @click="assignPractice(selected)">Giao bài luyện</button><button type="button" class="rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white" @click="adjustDifficulty(selected)">Điều chỉnh độ khó</button></div>
-        </template>
-        <div v-else class="grid gap-4 p-5 sm:grid-cols-2 sm:p-6"><div v-for="column in config?.columns || []" :key="column[0]" class="rounded-xl bg-slate-50 p-3"><p class="text-[10px] font-semibold uppercase text-slate-400">{{ column[1] }}</p><p class="mt-1 break-words text-sm text-slate-700">{{ selected[column[0]] ?? '—' }}</p></div></div>
+        <div class="grid gap-4 p-5 sm:grid-cols-2 sm:p-6"><div v-for="column in config?.columns || []" :key="column[0]" class="rounded-xl bg-slate-50 p-3"><p class="text-[10px] font-semibold uppercase text-slate-400">{{ column[1] }}</p><p class="mt-1 break-words text-sm text-slate-700">{{ selected[column[0]] ?? '—' }}</p></div></div>
       </section>
     </div>
   </section>

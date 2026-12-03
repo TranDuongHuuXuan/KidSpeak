@@ -53,6 +53,13 @@ class ExpertStudentApiTests(unittest.TestCase):
         self.assertIn("enrolled_at", locked)
         self.assertNotIn("password", locked)
 
+    def test_get_single_student_only_if_assigned(self):
+        self.current = self.users["expert"]
+        ok = self.client.get(f"/api/expert/students/{self.ids['student']}")
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["data"]["id"], self.ids["student"])
+        self.assertEqual(self.client.get(f"/api/expert/students/{self.ids['student2']}").status_code, 404)
+
     def test_expert_without_students_gets_empty_list(self):
         response = self.get_as("expert2")
         self.assertEqual(response.status_code, 200)

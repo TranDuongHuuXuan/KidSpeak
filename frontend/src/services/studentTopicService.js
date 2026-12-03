@@ -1,5 +1,7 @@
 import { learningTopics } from '../data/learningTopics'
-import { studentLearningPaths, topicLevels } from '../data/studentTopicMockData'
+import apiClient from '../api/axios'
+import { API_ENDPOINTS } from '../config/apiEndpoints'
+import { topicLevels } from '../data/studentTopicMockData'
 import { getStudentProgress, getTopicProgress } from './studentProgressService'
 
 const publicationDates = Object.fromEntries(learningTopics.map((topic, index) => [
@@ -69,19 +71,19 @@ export async function getStudentTopicBySlug(slug) {
   return normalizeTopic(topic, savedProgress)
 }
 
+// ── Lộ trình học tập (API thật) ─────────────────────────────────────────────
+// { experts: [{ expert_id, expert_name, level_assigned, current_level, levels[], current_path, personal_paths[] }],
+//   continue_learning: { path_id, topic_id, lesson_title, ... } | null }
 export async function getStudentLearningPaths() {
-  await Promise.resolve()
-  return studentLearningPaths.map((path) => {
-    const topics = path.topicSlugs.map((slug) => learningTopics.find((topic) => topic.slug === slug)).filter(Boolean)
-    const completedTopics = topics.filter((topic) => getTopicProgress(topic.slug, topic.words.length).status === 'completed').length
-    const nextTopic = topics.find((topic) => getTopicProgress(topic.slug, topic.words.length).status !== 'completed') || topics[0]
-    return {
-      ...path,
-      topicCount: topics.length,
-      completedTopics,
-      progress: topics.length ? Math.round((completedTopics / topics.length) * 100) : 0,
-      nextTopicSlug: nextTopic?.slug || null,
-      status: completedTopics === topics.length && topics.length ? 'completed' : completedTopics ? 'in-progress' : 'not-started',
-    }
-  })
+  return (await apiClient.get(API_ENDPOINTS.STUDENT_LEARNING_PATHS))?.data
+}
+
+// Chi tiết lộ trình: main_topics (COMPLETED / IN_PROGRESS / NOT_STARTED / LOCKED) + extra_topics.
+export async function getStudentLearningPath(pathId) {
+  return (await apiClient.get(`${API_ENDPOINTS.STUDENT_LEARNING_PATHS}/${pathId}`, { silentForbidden: true }))?.data
+}
+
+// Vào một chủ đề trong lộ trình. Backend trả 403 nếu chủ đề / cấp độ đang khóa.
+export async function getStudentPathTopic(pathId, topicId) {
+  return (await apiClient.get(`${API_ENDPOINTS.STUDENT_LEARNING_PATHS}/${pathId}/topics/${topicId}`, { silentForbidden: true }))?.data
 }

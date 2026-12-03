@@ -3,14 +3,14 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import StudentTopicCard from '../../components/student/StudentTopicCard.vue'
+import StudentLearningPathsPanel from '../../components/student/StudentLearningPathsPanel.vue'
 import { getNextUncompletedWord, getTopicProgress, startTopic, toggleTopicFlag } from '../../services/studentProgressService'
-import { getStudentLearningPaths, getStudentTopics } from '../../services/studentTopicService'
+import { getStudentTopics } from '../../services/studentTopicService'
 
 const route = useRoute()
 const router = useRouter()
 const isPronunciationPage = computed(() => route.name === 'StudentPronunciation')
 const topics = ref([])
-const paths = ref([])
 const loading = ref(true)
 const errorMessage = ref('')
 const search = ref('')
@@ -39,13 +39,11 @@ async function loadData() {
       starredOnly: starredOnly.value,
       sort: isPronunciationPage.value ? 'recent' : sort.value,
     }
-    const [filtered, allTopics, learningPaths] = await Promise.all([
+    const [filtered, allTopics] = await Promise.all([
       getStudentTopics(options),
       getStudentTopics({ sort: isPronunciationPage.value ? 'recent' : 'recommended' }),
-      isPronunciationPage.value ? Promise.resolve([]) : getStudentLearningPaths(),
     ])
     topics.value = filtered
-    paths.value = learningPaths
     allPublishedTopics.value = allTopics
     page.value = Math.min(page.value, Math.max(1, Math.ceil(filtered.length / pageSize.value)))
   } catch (error) {
@@ -83,11 +81,6 @@ async function toggleFlag(slug, flag) {
     console.error('Không thể cập nhật lựa chọn chủ đề.', error)
     errorMessage.value = 'Chưa cập nhật được lựa chọn. Con thử lại nhé!'
   }
-}
-
-function openPath(path) {
-  const topic = allPublishedTopics.value.find((item) => item.slug === path.nextTopicSlug)
-  if (topic) openTopic(topic)
 }
 
 watch([search, level, status, favoritesOnly, starredOnly, sort], () => {
@@ -130,26 +123,10 @@ onMounted(() => {
       <button type="button" class="font-bold underline" @click="loadData">Thử lại</button>
     </div>
 
-    <section v-if="!isPronunciationPage" aria-labelledby="learning-paths-heading">
-      <div class="mb-4"><p class="text-xs font-bold uppercase tracking-wider text-kids-cta">Bước nhỏ, tiến bộ lớn</p><h3 id="learning-paths-heading" class="mt-1 text-xl font-extrabold text-kids-text">🎯 Lộ trình học tập dành cho con</h3></div>
-      <div v-if="loading" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <div v-for="item in 3" :key="item" class="h-48 animate-pulse rounded-2xl bg-white shadow-sm"></div>
-      </div>
-      <div v-else-if="paths.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <article v-for="path in paths" :key="path.id" class="rounded-2xl border border-amber-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-          <div class="flex items-start justify-between gap-3"><span class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><AdminIcon name="route" :size="19" /></span><span class="rounded-full bg-slate-50 px-2.5 py-1 text-[10px] font-bold text-slate-600">{{ path.level }}</span></div>
-          <h4 class="mt-4 font-extrabold text-kids-text">{{ path.title }}</h4>
-          <p class="mt-1 min-h-10 text-xs leading-5 text-slate-500">{{ path.description }}</p>
-          <div class="mt-4 flex items-center justify-between text-xs text-slate-500"><span>{{ path.topicCount }} chủ đề</span><span>{{ path.completedTopics }}/{{ path.topicCount }} hoàn thành</span></div>
-          <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" :aria-valuenow="path.progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`Tiến độ ${path.title}`"><div class="h-full rounded-full bg-kids-secondary" :style="{ width: `${path.progress}%` }"></div></div>
-          <div class="mt-4 flex items-center justify-between gap-3"><span class="truncate text-[11px] text-slate-400">{{ path.status === 'completed' ? 'Đã hoàn thành' : `Tiếp theo: ${allPublishedTopics.find((topic) => topic.slug === path.nextTopicSlug)?.title || 'Chưa có chủ đề'}` }}</span><button type="button" class="shrink-0 rounded-xl bg-kids-primary px-3 py-2 text-xs font-extrabold text-kids-text transition hover:bg-amber-400 disabled:opacity-50" :disabled="!path.nextTopicSlug" @click="openPath(path)">{{ path.status === 'not-started' ? 'Bắt đầu' : path.status === 'completed' ? 'Ôn tập' : 'Tiếp tục' }}</button></div>
-        </article>
-      </div>
-      <div v-else class="rounded-2xl border border-dashed border-amber-200 bg-white p-6 text-center text-sm text-slate-500">Lộ trình học tập đang được chuẩn bị. Con quay lại sau nhé!</div>
-    </section>
+    <StudentLearningPathsPanel v-if="!isPronunciationPage" />
 
     <section aria-labelledby="continue-learning-heading">
-      <div class="mb-4 flex items-end justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-wider text-sky-700">Học tiếp nào</p><h3 id="continue-learning-heading" class="mt-1 text-xl font-extrabold text-kids-text">Chủ đề đang học dở</h3></div><span class="text-xs text-slate-400">{{ activeTopics.length }} chủ đề</span></div>
+      <div class="mb-4 flex items-end justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-wider text-sky-700">Đang học dở</p><h3 id="continue-learning-heading" class="mt-1 text-xl font-extrabold text-kids-text">Chủ đề đang học dở</h3></div><span class="text-xs text-slate-400">{{ activeTopics.length }} chủ đề</span></div>
       <div v-if="loading" class="h-36 animate-pulse rounded-2xl bg-white shadow-sm"></div>
       <div v-else-if="activeTopics.length" class="grid gap-4 md:grid-cols-2">
         <article v-for="topic in activeTopics" :key="topic.slug" class="flex flex-col gap-4 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
