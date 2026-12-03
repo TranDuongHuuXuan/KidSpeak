@@ -34,6 +34,7 @@ from app.models.learning_path import LearningPath                  # noqa: F401
 from app.models.learning_path_topic import LearningPathTopic       # noqa: F401
 from app.models.student_learning_path import StudentLearningPath   # noqa: F401
 from app.models.student_topic_progress import StudentTopicProgress # noqa: F401
+from app.models import learning_path_hooks  # noqa: F401,E402  (đăng ký hook ORM)
 
 __all__ = [
     "Base",
