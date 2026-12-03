@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -23,6 +23,9 @@ class User(Base):
     )
     date_of_birth = Column(DateTime, nullable=True)
     avatar = Column(String(500), nullable=True)
+    # Hồ sơ giảng viên (chỉ EXPERT cập nhật) — hiển thị ở màn "Đăng ký giáo viên học tập" của học viên.
+    specialty = Column(String(150), nullable=True)
+    bio = Column(Text, nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(

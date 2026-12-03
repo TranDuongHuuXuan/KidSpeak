@@ -155,6 +155,17 @@ def update_me(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài khoản.")
 
     changes = data.model_dump(exclude_unset=True)
+    if {"specialty", "bio"} & changes.keys():
+        role = normalize_role_name(user.role.name if user.role else None)
+        if role != "EXPERT":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chỉ giảng viên mới cập nhật được chuyên môn và giới thiệu.",
+            )
+        for field in ("specialty", "bio"):
+            if field in changes:
+                value = (changes[field] or "").strip()
+                setattr(user, field, value or None)
     if "full_name" in changes and changes["full_name"] is not None:
         user.full_name = changes["full_name"].strip()
     if "date_of_birth" in changes:

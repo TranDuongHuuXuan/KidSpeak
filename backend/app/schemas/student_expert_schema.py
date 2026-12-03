@@ -14,7 +14,7 @@ class StudentExpertItem(BaseModel):
     full_name: str
     email: str
     avatar_url: Optional[str] = None
-    # Bảng users chưa có chuyên môn / giới thiệu → luôn None; giao diện tự ẩn.
+    # Chuyên môn / giới thiệu do giảng viên tự nhập ở trang hồ sơ; chưa nhập → None, giao diện tự ẩn.
     specialty: Optional[str] = None
     bio: Optional[str] = None
     is_active: bool
