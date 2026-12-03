@@ -57,9 +57,10 @@ def zip_bytes() -> bytes:
 def seed_resources(db, ids) -> dict:
     """Chủ đề, bài học, từ vựng và học liệu mẫu của 'expert' (một học liệu của 'expert2')."""
     expert = ids["expert"]
-    animals = LessonCategory(name="Động vật")
-    colors = LessonCategory(name="Màu sắc")
-    family = LessonCategory(name="Gia đình")
+    # Danh mục riêng của 'expert' (không có danh mục dùng chung giữa các Expert)
+    animals = LessonCategory(name="Động vật", expert_id=expert)
+    colors = LessonCategory(name="Màu sắc", expert_id=expert)
+    family = LessonCategory(name="Gia đình", expert_id=expert)
     db.add_all([animals, colors, family])
     db.flush()
     pets = Lesson(category_id=animals.id, creator_id=expert, title="Thú cưng")

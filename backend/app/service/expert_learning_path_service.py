@@ -5,7 +5,7 @@ Tiến độ học sinh được tính ở learning_path_progress_service.
 """
 from datetime import datetime
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.models.learning_path import (
@@ -36,7 +36,7 @@ from app.service.learning_path_progress_service import (
     ensure_standard_paths,
     learning_path_progress_service as progress_service,
 )
-from app.service.ownership import selectable_path_lessons_condition
+from app.service.ownership import path_lesson_scope_condition, selectable_path_lessons_condition
 
 
 class LearningPathError(Exception):
@@ -156,28 +156,63 @@ class ExpertLearningPathService:
         return self._path_data(path, with_topics=True)
 
     # ── Bài học trong lộ trình ───────────────────────────────────────────────
+    @staticmethod
+    def _unavailable_reason(lesson: Lesson, approved_words: int, audio_failed: bool) -> str | None:
+        """Lý do bài học chưa thêm được vào lộ trình (None = thêm được)."""
+        if lesson.approval_status == "rejected":
+            return "Bị từ chối — cần sửa và gửi duyệt lại"
+        if lesson.approval_status != "approved":
+            return "Đang chờ Admin duyệt"
+        if approved_words == 0:
+            return "Chưa có từ vựng được duyệt"
+        if not lesson.is_active:
+            return "Lỗi tạo âm thanh — hãy tạo lại âm thanh" if audio_failed else "Đang tạo âm thanh"
+        return None
+
     def selectable_lessons(self, db: Session, expert: User, search: str | None) -> list[dict]:
+        """Bài học cho hộp "Thêm chủ đề".
+
+        Chỉ bài do chính giảng viên tạo (không có bài dùng chung):
+        - Bài sẵn sàng: selectable = True.
+        - Bài chưa sẵn sàng: selectable = False + lý do, để giảng viên biết vì sao không chọn được.
+        """
         query = (
             db.query(Lesson, LessonCategory.name)
             .outerjoin(LessonCategory, LessonCategory.id == Lesson.category_id)
-            .filter(selectable_path_lessons_condition(expert))
+            .filter(path_lesson_scope_condition(expert))
         )
         if search:
             query = query.filter(Lesson.title.ilike(f"%{search.strip()}%"))
         rows = query.order_by(Lesson.order, Lesson.id).limit(500).all()
-        counts = _approved_word_counts(db, [lesson.id for lesson, _ in rows])
-        return [
-            {
+        lesson_ids = [lesson.id for lesson, _ in rows]
+        counts = _approved_word_counts(db, lesson_ids)
+        failed_audio = {
+            lesson_id
+            for (lesson_id,) in db.query(Vocabulary.lesson_id).filter(
+                Vocabulary.lesson_id.in_(lesson_ids or [0]),
+                Vocabulary.approval_status == "approved",
+                or_(
+                    Vocabulary.audio_status == "failed",
+                    Vocabulary.normal_audio_status == "failed",
+                    Vocabulary.spelling_audio_status == "failed",
+                ),
+            ).distinct()
+        }
+        items = []
+        for lesson, category_name in rows:
+            reason = self._unavailable_reason(lesson, counts.get(lesson.id, 0), lesson.id in failed_audio)
+            items.append({
                 "id": lesson.id,
                 "title": lesson.title,
                 "level": lesson.level,
                 "category_id": lesson.category_id,
                 "category_name": category_name,
-                "is_shared": lesson.creator_id != expert.id,
                 "word_count": counts.get(lesson.id, 0),
-            }
-            for lesson, category_name in rows
-        ]
+                "selectable": reason is None,
+                "unavailable_reason": reason,
+            })
+        items.sort(key=lambda item: not item["selectable"])  # bài chọn được lên trước, giữ thứ tự gốc
+        return items
 
     def replace_topics(self, db: Session, expert: User, path_id: int, items) -> dict:
         """Thay toàn bộ danh sách bài học (thêm / xóa / sắp xếp / đánh dấu bài mở rộng trong một lần).
@@ -206,8 +241,8 @@ class ExpertLearningPathService:
             invalid = sorted(new_ids - allowed)
             if invalid:
                 raise LearningPathError(
-                    "Chỉ chọn được bài học đã duyệt của bạn hoặc bài học dùng chung. "
-                    f"Bài không hợp lệ: {invalid}",
+                    "Chỉ chọn được bài học của chính bạn đã được duyệt, đã có âm thanh "
+                    f"và có ít nhất 1 từ vựng được duyệt. Bài không hợp lệ: {invalid}",
                 )
 
         removed = [topic for lesson_id, topic in existing.items() if lesson_id not in set(lesson_ids)]

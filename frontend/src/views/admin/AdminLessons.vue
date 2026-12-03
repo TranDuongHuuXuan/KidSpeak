@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import AdminBadge from '../../components/admin/AdminBadge.vue'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import AdminModal from '../../components/admin/AdminModal.vue'
@@ -85,8 +85,26 @@ async function loadLessons() {
   adminLessonStore.refreshPendingCount()
 }
 
+// Phân trang từ vựng trong modal chi tiết (phía client — chi tiết bài học trả về đủ danh sách từ).
+const vocabSkip = ref(0)
+const vocabLimit = ref(10)
+const vocabTotal = computed(() => selectedLesson.value?.vocabulary?.length || 0)
+const pagedVocabulary = computed(() =>
+  (selectedLesson.value?.vocabulary || []).slice(vocabSkip.value, vocabSkip.value + vocabLimit.value))
+const vocabPendingCount = computed(() =>
+  (selectedLesson.value?.vocabulary || []).filter((v) => v.approval_status === 'pending').length)
+function changeVocabPage({ skip: nextSkip, limit: nextLimit }) {
+  vocabSkip.value = nextSkip
+  vocabLimit.value = nextLimit
+}
+// Sau khi tải lại chi tiết (duyệt / từ chối / tạo lại audio) giữ trang hiện tại nếu còn hợp lệ.
+watch(vocabTotal, (total) => {
+  if (vocabSkip.value >= total) vocabSkip.value = Math.max(0, Math.floor((total - 1) / vocabLimit.value) * vocabLimit.value)
+})
+
 async function openDetail(lesson) {
   selectedLesson.value = null
+  vocabSkip.value = 0
   dialog.value = 'preview'
   detailLoading.value = true
   try {
@@ -414,7 +432,7 @@ onMounted(loadLessons)
           </span>
         </div>
         <div v-if="selectedLesson.image">
-          <img :src="selectedLesson.image" :alt="selectedLesson.title" class="max-h-48 w-full rounded-xl object-cover" />
+          <img :src="selectedLesson.image" :alt="selectedLesson.title" class="h-40 w-full rounded-xl bg-slate-50 object-contain sm:h-48" />
         </div>
         <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div class="rounded-xl bg-slate-50 px-3 py-2.5">
@@ -451,91 +469,103 @@ onMounted(loadLessons)
           <p class="mt-1 text-sm text-rose-600">{{ selectedLesson.rejection_reason }}</p>
         </div>
         <div v-if="selectedLesson.vocabulary?.length">
-          <div class="flex items-center justify-between">
-            <h4 class="text-sm font-bold text-slate-700">Từ vựng ({{ selectedLesson.vocabulary.length }} từ)</h4>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-slate-700">
+              Từ vựng ({{ vocabTotal }} từ<template v-if="vocabPendingCount"> · <span class="text-amber-700">{{ vocabPendingCount }} chờ duyệt</span></template>)
+            </h4>
             <button v-if="hasFailedAudio" type="button" class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" :disabled="saving" @click="retryAudio">
               {{ saving ? 'Đang tạo lại…' : 'Tạo audio còn thiếu' }}
             </button>
           </div>
           <div class="mt-2 overflow-hidden rounded-xl border border-slate-200">
-            <table class="w-full text-sm">
-              <thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                <tr>
-                  <th class="px-4 py-2.5 text-left">Từ</th>
-                  <th class="px-4 py-2.5 text-left">Phiên âm</th>
-                  <th class="px-4 py-2.5 text-left">Ảnh</th>
-                  <th class="px-4 py-2.5 text-left">Audio</th>
-                  <th class="px-4 py-2.5 text-left">Thứ tự</th>
-                  <th class="px-4 py-2.5 text-left">Duyệt từ vựng</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                <tr v-for="vocab in selectedLesson.vocabulary" :key="vocab.id">
-                  <td class="px-4 py-2.5 font-semibold text-slate-800">
-                    <p>{{ vocab.word }}</p>
-                    <p class="mt-0.5 text-xs font-normal text-slate-400">Tạo {{ formatDate(vocab.created_at) }}</p>
-                  </td>
-                  <td class="px-4 py-2.5 text-slate-500 font-mono text-xs">{{ vocab.pronunciation || '—' }}</td>
-                  <td class="px-4 py-2.5">
-                    <img v-if="vocab.image_url" :src="vocab.image_url" :alt="vocab.word" class="h-10 w-10 rounded-lg object-cover" />
-                    <span v-else class="text-xs text-slate-400">—</span>
-                  </td>
-                  <td class="px-4 py-2.5">
-                    <div class="flex flex-col gap-1.5">
-                      <div v-for="kind in audioKinds" :key="kind.type" class="flex flex-wrap items-center gap-2">
-                        <span class="w-[68px] text-xs font-medium text-slate-500">{{ kind.label }}</span>
-                        <span class="rounded-lg px-2 py-0.5 text-xs font-semibold" :class="audioStatusBadge(vocab[`${kind.type}_audio_status`]).cls">
-                          {{ audioStatusBadge(vocab[`${kind.type}_audio_status`]).text }}
-                        </span>
-                        <audio
-                          v-if="vocab[`${kind.type}_audio_status`] === 'ready' && vocab[`${kind.type}_audio_url`]"
-                          controls
-                          :src="vocab[`${kind.type}_audio_url`]"
-                          class="h-7 w-32"
-                          preload="none"
-                        ></audio>
-                        <button
-                          v-else-if="vocab[`${kind.type}_audio_status`] === 'failed'"
-                          type="button"
-                          class="rounded px-2 py-0.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
-                          :disabled="!!retryingAudio"
-                          @click="retryVocabularyAudio(vocab, kind.type)"
-                        >
-                          {{ retryingAudio === `${vocab.id}-${kind.type}` ? 'Đang tạo…' : 'Thử lại' }}
-                        </button>
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[640px] table-fixed text-sm">
+                <colgroup><col class="w-[38%]" /><col class="w-[37%]" /><col class="w-[25%]" /></colgroup>
+                <thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                  <tr>
+                    <th class="px-4 py-2.5 text-left">Từ vựng</th>
+                    <th class="px-4 py-2.5 text-left">Audio</th>
+                    <th class="px-4 py-2.5 text-left">Duyệt từ vựng</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="vocab in pagedVocabulary" :key="vocab.id" class="align-top">
+                    <td class="px-4 py-3">
+                      <div class="flex items-start gap-3">
+                        <img v-if="vocab.image_url" :src="vocab.image_url" :alt="vocab.word" loading="lazy" class="h-12 w-12 shrink-0 rounded-lg bg-slate-50 object-cover" />
+                        <span v-else class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-300"><AdminIcon name="image" :size="18" /></span>
+                        <div class="min-w-0">
+                          <p class="truncate font-semibold text-slate-800" :title="vocab.word">
+                            <span class="mr-1 text-xs font-normal text-slate-400">#{{ vocab.order }}</span>{{ vocab.word }}
+                          </p>
+                          <p v-if="vocab.pronunciation" class="truncate font-mono text-xs text-slate-500">{{ vocab.pronunciation }}</p>
+                          <p class="mt-0.5 text-xs text-slate-400">Tạo {{ formatDate(vocab.created_at) }}</p>
+                        </div>
                       </div>
-                      <span v-if="vocab.tts_provider" class="text-xs text-slate-400">{{ vocab.tts_provider }}</span>
-                    </div>
-                    <p v-if="vocab.audio_generated_at" class="mt-1 text-xs text-slate-400">Tạo audio {{ formatDate(vocab.audio_generated_at) }}</p>
-                    <p v-if="vocab.audio_error" class="mt-1 max-w-[220px] text-xs text-rose-600">{{ vocab.audio_error }}</p>
-                  </td>
-                  <td class="px-4 py-2.5 text-slate-500">{{ vocab.order }}</td>
-                  <td class="px-4 py-2.5">
-                    <div class="flex items-center gap-1.5">
-                      <span
-                        class="rounded-lg px-2 py-0.5 text-xs font-semibold"
-                        :class="vocabApprovalBadge(vocab.approval_status).cls"
-                      >
+                    </td>
+                    <td class="px-4 py-3">
+                      <div class="space-y-1.5">
+                        <div v-for="kind in audioKinds" :key="kind.type" class="flex flex-wrap items-center gap-1.5">
+                          <span class="w-[68px] shrink-0 text-xs font-medium text-slate-500">{{ kind.label }}</span>
+                          <span class="rounded-lg px-2 py-0.5 text-xs font-semibold" :class="audioStatusBadge(vocab[`${kind.type}_audio_status`]).cls">
+                            {{ audioStatusBadge(vocab[`${kind.type}_audio_status`]).text }}
+                          </span>
+                          <audio
+                            v-if="vocab[`${kind.type}_audio_status`] === 'ready' && vocab[`${kind.type}_audio_url`]"
+                            controls
+                            :src="vocab[`${kind.type}_audio_url`]"
+                            class="h-7 w-full max-w-[180px]"
+                            preload="none"
+                          ></audio>
+                          <button
+                            v-else-if="vocab[`${kind.type}_audio_status`] === 'failed'"
+                            type="button"
+                            class="rounded px-2 py-0.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+                            :disabled="!!retryingAudio"
+                            @click="retryVocabularyAudio(vocab, kind.type)"
+                          >
+                            {{ retryingAudio === `${vocab.id}-${kind.type}` ? 'Đang tạo…' : 'Thử lại' }}
+                          </button>
+                        </div>
+                        <p v-if="vocab.tts_provider || vocab.audio_generated_at" class="text-xs text-slate-400">
+                          {{ vocab.tts_provider }}<template v-if="vocab.tts_provider && vocab.audio_generated_at"> · </template><template v-if="vocab.audio_generated_at">{{ formatDate(vocab.audio_generated_at) }}</template>
+                        </p>
+                        <p v-if="vocab.audio_error" class="line-clamp-2 text-xs text-rose-600" :title="vocab.audio_error">{{ vocab.audio_error }}</p>
+                      </div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <span class="inline-flex rounded-lg px-2 py-0.5 text-xs font-semibold" :class="vocabApprovalBadge(vocab.approval_status).cls">
                         {{ vocabApprovalBadge(vocab.approval_status).text }}
                       </span>
-                      <button
-                        v-if="vocab.approval_status !== 'approved'"
-                        type="button"
-                        class="rounded px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                        @click="approveVocabulary(vocab)"
-                      >Duyệt</button>
-                      <button
-                        v-if="vocab.approval_status !== 'rejected'"
-                        type="button"
-                        class="rounded px-2 py-0.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                        @click="openRejectVocab(vocab)"
-                      >Từ chối</button>
-                    </div>
-                    <p v-if="vocab.approval_status === 'rejected' && vocab.rejection_reason" class="mt-0.5 max-w-[200px] truncate text-xs text-rose-500" :title="vocab.rejection_reason">{{ vocab.rejection_reason }}</p>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                      <div class="mt-1.5 flex flex-wrap gap-1">
+                        <button
+                          v-if="vocab.approval_status !== 'approved'"
+                          type="button"
+                          class="rounded-lg border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                          @click="approveVocabulary(vocab)"
+                        >Duyệt</button>
+                        <button
+                          v-if="vocab.approval_status !== 'rejected'"
+                          type="button"
+                          class="rounded-lg border border-rose-200 px-2 py-0.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                          @click="openRejectVocab(vocab)"
+                        >Từ chối</button>
+                      </div>
+                      <p v-if="vocab.approval_status === 'rejected' && vocab.rejection_reason" class="mt-1 line-clamp-2 text-xs text-rose-500" :title="vocab.rejection_reason">{{ vocab.rejection_reason }}</p>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <AppPagination
+              v-if="vocabTotal > 5"
+              :skip="vocabSkip"
+              :limit="vocabLimit"
+              :total="vocabTotal"
+              :page-size-options="[5, 10, 20]"
+              item-label="từ vựng"
+              @change="changeVocabPage"
+            />
           </div>
         </div>
         <p v-else class="text-sm text-slate-400">Bài học này chưa có từ vựng.</p>

@@ -53,7 +53,7 @@ def list_paths(
 @expert_learning_path_router.get(
     "/learning-paths/selectable-lessons",
     response_model=DataResponse[list[SelectableLessonItem]],
-    summary="Bài học được phép đưa vào lộ trình (của mình hoặc dùng chung, đã duyệt)",
+    summary="Bài học của bạn cho lộ trình (bài chưa đủ điều kiện kèm lý do)",
 )
 def selectable_lessons(
     search: str | None = Query(None, max_length=300),

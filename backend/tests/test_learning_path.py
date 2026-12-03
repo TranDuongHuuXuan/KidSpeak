@@ -190,7 +190,7 @@ class ExpertApiTests(ApiTestBase):
         self.client.get("/api/expert/learning-paths")   # idempotent
         self.assertEqual(self.db.query(LearningPath).filter_by(expert_id=self.expert).count(), 3)
 
-    def test_topics_only_own_or_shared_approved_lessons(self):
+    def test_topics_only_own_approved_lessons(self):
         own, _ = self.make_lesson("Của tôi")
         shared, _ = self.make_lesson("Admin", creator="admin")
         foreign, _ = self.make_lesson("Của B", creator="expert2")
@@ -198,21 +198,45 @@ class ExpertApiTests(ApiTestBase):
         path_id = self.standard("BASIC").id
         self.db.commit()
         url = f"/api/expert/learning-paths/{path_id}/topics"
-        for bad in (foreign, pending):
+        own2, _ = self.make_lesson("Của tôi 2")
+        for bad in (foreign, pending, shared):  # bài do Admin tạo cũng không còn dùng chung
             res = self.client.put(url, json={"topics": [{"lesson_id": bad}]})
             self.assertEqual(res.status_code, 400, bad)
         res = self.client.put(url, json={"topics": [
-            {"lesson_id": shared}, {"lesson_id": own, "is_optional": True}]})
+            {"lesson_id": own2}, {"lesson_id": own, "is_optional": True}]})
         self.assertEqual(res.status_code, 200, res.text)
         topics = res.json()["data"]["topics"]
         self.assertEqual([(t["lesson_id"], t["order"], t["is_optional"]) for t in topics],
-                         [(shared, 1, False), (own, 2, True)])
+                         [(own2, 1, False), (own, 2, True)])
         # sắp xếp lại + bỏ bài
         res = self.client.put(url, json={"topics": [{"lesson_id": own}]})
         self.assertEqual([t["lesson_id"] for t in res.json()["data"]["topics"]], [own])
-        ids = {s["id"] for s in self.client.get(
+        items = {i["id"]: i for i in self.client.get(
             "/api/expert/learning-paths/selectable-lessons").json()["data"]}
-        self.assertEqual(ids, {own, shared})
+        self.assertEqual({k for k, v in items.items() if v["selectable"]}, {own, own2})
+        self.assertNotIn(shared, items)
+        # Bài của mình chưa duyệt vẫn hiện (mờ) kèm lý do; bài của giảng viên khác thì không.
+        self.assertEqual(items[pending]["unavailable_reason"], "Đang chờ Admin duyệt")
+        self.assertNotIn(foreign, items)
+
+    def test_lesson_without_approved_words_or_audio_cannot_be_added(self):
+        empty, _ = self.make_lesson("Chưa có từ", words=0)
+        broken, vocab = self.make_lesson("Lỗi âm thanh", words=1)
+        lesson = self.db.get(Lesson, broken)
+        lesson.is_active = False
+        self.db.get(Vocabulary, vocab[0]).normal_audio_status = "failed"
+        self.db.commit()
+        path_id = self.standard("BASIC").id
+        self.db.commit()
+        for bad in (empty, broken):
+            res = self.client.put(f"/api/expert/learning-paths/{path_id}/topics",
+                                  json={"topics": [{"lesson_id": bad}]})
+            self.assertEqual(res.status_code, 400, bad)
+        items = {i["id"]: i for i in self.client.get(
+            "/api/expert/learning-paths/selectable-lessons").json()["data"]}
+        self.assertEqual(items[empty]["unavailable_reason"], "Chưa có từ vựng được duyệt")
+        self.assertEqual(items[broken]["unavailable_reason"], "Lỗi tạo âm thanh — hãy tạo lại âm thanh")
+        self.assertFalse(items[empty]["selectable"])
 
     def test_assign_level_skips_lower_levels(self):
         res = self.client.post(f"/api/expert/students/{self.student}/learning-paths/level",

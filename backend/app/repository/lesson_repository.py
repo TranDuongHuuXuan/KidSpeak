@@ -92,16 +92,15 @@ class LessonRepository:
     def category_name_exists(
         db: Session, name: str, owner_id: int | None = None, exclude_id: int | None = None,
     ) -> bool:
-        """Trùng tên trong phạm vi chủ sở hữu.
+        """Trùng tên trong phạm vi chủ sở hữu (mỗi Expert / Admin có không gian tên riêng).
 
-        owner_id None (danh mục dùng chung): so với các danh mục dùng chung.
-        owner_id = Expert: so với danh mục của chính Expert đó VÀ danh mục dùng chung
-        (tránh Expert thấy hai danh mục cùng tên trong danh sách chọn).
+        owner_id None (danh mục của Admin): so với các danh mục của Admin.
+        owner_id = Expert: chỉ so với danh mục của chính Expert đó.
         """
         scope = (
             LessonCategory.expert_id.is_(None)
             if owner_id is None
-            else or_(LessonCategory.expert_id.is_(None), LessonCategory.expert_id == owner_id)
+            else LessonCategory.expert_id == owner_id
         )
         query = db.query(LessonCategory.name).filter(scope)
         if exclude_id is not None:

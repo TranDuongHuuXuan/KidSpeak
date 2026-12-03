@@ -82,8 +82,10 @@ class SelectableLessonItem(BaseModel):
     level: Optional[str]
     category_id: Optional[int]
     category_name: Optional[str]
-    is_shared: bool
     word_count: int
+    # False = bài của bạn chưa đủ điều kiện; unavailable_reason giải thích lý do.
+    selectable: bool = True
+    unavailable_reason: Optional[str] = None
 
 
 class TopicProgressItem(BaseModel):
