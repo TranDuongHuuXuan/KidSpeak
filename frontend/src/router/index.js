@@ -20,7 +20,6 @@ import AdminSummary from '../views/admin/AdminSummary.vue'
 import ExpertLayout from '../layout/ExpertLayout.vue'
 import ExpertDashboard from '../views/expert/ExpertDashboard.vue'
 import ExpertWorkspace from '../views/expert/ExpertWorkspace.vue'
-import StudentWorkspace from '../views/student/StudentWorkspace.vue'
 import StudentResults from '../views/student/StudentResults.vue'
 import ExpertLessonCategories from '../views/expert/ExpertLessonCategories.vue'
 import ExpertLessons from '../views/expert/ExpertLessons.vue'
@@ -116,7 +115,7 @@ const routes = [
       { path: 'topics/:topicSlug/practice/:wordId', name: 'StudentPronunciationPractice', component: () => import('../views/student/StudentPronunciation.vue'), meta: { title: 'Luyện phát âm', role: 'Student' } },
       { path: 'pronunciation', name: 'StudentPronunciation', component: () => import('../views/student/StudentTopics.vue'), meta: { title: 'Luyện phát âm', role: 'Student' } },
       { path: 'results', name: 'StudentResults', component: StudentResults, meta: { title: 'Kết quả học tập', role: 'Student' } },
-      { path: 'achievements', name: 'StudentAchievements', component: StudentWorkspace, meta: { title: 'Thành tích', studentSection: 'achievements', role: 'Student' } },
+      { path: 'achievements', name: 'StudentAchievements', component: () => import('../views/student/StudentAchievements.vue'), meta: { title: 'Thành tích', role: 'Student' } },
       { path: 'messages', name: 'StudentMessages', component: () => import('../views/student/StudentMessages.vue'), meta: { title: 'Tin nhắn', studentSection: 'messages', role: 'Student' } },
       { path: 'profile', name: 'StudentProfile', component: () => import('../views/student/StudentProfile.vue'), meta: { title: 'Hồ sơ cá nhân', studentSection: 'profile', role: 'Student' } },
     ],
