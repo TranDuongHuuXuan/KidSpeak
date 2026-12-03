@@ -81,7 +81,7 @@ function remove(index) {
 
 async function openPicker() {
   pickerOpen.value = true
-  if (lessons.value.length) return
+  // Tải lại mỗi lần mở: giảng viên có thể vừa sửa bài (duyệt xong, tạo lại âm thanh...).
   lessonsLoading.value = true
   try {
     lessons.value = await expertLearningPathService.selectableLessons() || []
@@ -93,6 +93,7 @@ async function openPicker() {
 }
 
 function addLesson(lesson) {
+  if (lesson.selectable === false) return
   items.value = [...items.value, { lesson_id: lesson.id, lesson_title: lesson.title, is_optional: false }]
 }
 
@@ -177,7 +178,7 @@ async function save() {
     <div v-if="pickerOpen" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 p-4" @click.self="pickerOpen = false">
       <section class="flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <header class="flex items-start justify-between border-b border-slate-100 px-5 py-4">
-          <div><h3 class="font-bold text-slate-800">Thêm chủ đề</h3><p class="mt-1 text-xs text-slate-400">Chỉ hiện bài học đã được duyệt của bạn và bài học dùng chung.</p></div>
+          <div><h3 class="font-bold text-slate-800">Thêm chủ đề</h3><p class="mt-1 text-xs text-slate-400">Chỉ bài học của bạn. Bài cần được duyệt, đã có âm thanh và có ít nhất 1 từ vựng được duyệt — bài chưa đủ điều kiện được làm mờ kèm lý do.</p></div>
           <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Đóng" @click="pickerOpen = false"><AdminIcon name="close" /></button>
         </header>
         <label class="mx-5 mt-4 flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-slate-400">
@@ -186,22 +187,25 @@ async function save() {
         </label>
         <div class="mt-3 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           <p v-if="lessonsLoading" class="px-3 py-8 text-center text-sm text-slate-400">Đang tải bài học…</p>
-          <p v-else-if="!availableLessons.length" class="px-3 py-8 text-center text-sm text-slate-400">Không còn bài học phù hợp để thêm.</p>
+          <p v-else-if="!availableLessons.length" class="px-3 py-8 text-center text-sm text-slate-400">{{ lessonSearch ? 'Không tìm thấy bài học phù hợp.' : 'Không còn bài học nào để thêm.' }}</p>
           <button
             v-for="lesson in availableLessons"
             v-else
             :key="lesson.id"
             type="button"
-            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-blue-50"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left"
+            :class="lesson.selectable === false ? 'cursor-not-allowed opacity-60' : 'hover:bg-blue-50'"
+            :disabled="lesson.selectable === false"
+            :aria-label="lesson.selectable === false ? `${lesson.title} — chưa thêm được: ${lesson.unavailable_reason}` : `Thêm ${lesson.title}`"
             @click="addLesson(lesson)"
           >
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><AdminIcon name="book" :size="15" /></span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-semibold text-slate-700">{{ lesson.title }}</span>
-              <span class="block text-[11px] text-slate-400">{{ lesson.category_name || 'Chưa phân loại' }} · {{ lesson.word_count }} từ</span>
+              <span class="block text-[11px] text-slate-400">{{ lesson.category_name || 'Chưa phân loại' }} · {{ lesson.word_count }} từ đã duyệt</span>
+              <span v-if="lesson.selectable === false" class="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-700"><AdminIcon name="lock" :size="11" />{{ lesson.unavailable_reason }}</span>
             </span>
-            <span v-if="lesson.is_shared" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">Dùng chung</span>
-            <AdminIcon name="plus" :size="16" class="text-blue-600" />
+            <AdminIcon v-if="lesson.selectable !== false" name="plus" :size="16" class="text-blue-600" />
           </button>
         </div>
         <footer class="border-t border-slate-100 px-5 py-3 text-right">

@@ -18,7 +18,7 @@ class LessonCategoryResponse(BaseModel):
     order: int
     created_at: datetime
     updated_at: datetime
-    # Quyền sở hữu: expert_id NULL = danh mục dùng chung (chỉ Admin sửa / xóa)
+    # Quyền sở hữu: expert_id NULL = danh mục của Admin (Expert không thấy)
     expert_id: Optional[int] = None
     owner_name: Optional[str] = None
     is_shared: bool = True

@@ -93,11 +93,11 @@ class LessonService:
     def _editable_category(self, db: Session, category_id: int, user: User) -> LessonCategory:
         category = self._visible_category(db, category_id, user)
         if not can_edit_category(user, category):
-            raise LessonAccessDeniedError("Danh mục dùng chung chỉ Admin được chỉnh sửa hoặc xóa.")
+            raise LessonAccessDeniedError("Bạn không có quyền chỉnh sửa hoặc xóa danh mục này.")
         return category
 
     def _selectable_category(self, db: Session, category_id: int, user: User) -> LessonCategory:
-        """Danh mục được chọn khi tạo / sửa bài học: của chính mình hoặc dùng chung."""
+        """Danh mục được chọn khi tạo / sửa bài học: chỉ danh mục của chính mình (Admin: mọi danh mục)."""
         category = self.repository.get_category(db, category_id)
         if not can_view_category(user, category):
             raise LessonCategoryNotFoundError("Danh mục bài học không tồn tại.")
@@ -174,7 +174,7 @@ class LessonService:
         return uploaded["object_key"]
 
     def list_categories(self, db: Session, user: User, skip: int, limit: int):
-        """Expert: danh mục của mình + danh mục dùng chung. Admin: tất cả."""
+        """Expert: chỉ danh mục của mình. Admin: tất cả."""
         categories, total = self.repository.list_categories(
             db, skip, limit, visible_categories_condition(user)
         )

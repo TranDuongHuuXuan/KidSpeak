@@ -159,7 +159,7 @@ class LearningResourceRepository:
     @staticmethod
     def target_accessible(db: Session, target_type: str, target_id: int, user) -> bool:
         """Đích đính kèm tồn tại VÀ user được dùng nó (quy tắc chung: app/service/ownership.py):
-        chủ đề của mình hoặc dùng chung; bài học / từ vựng thuộc bài học của mình."""
+        chủ đề của mình; bài học / từ vựng thuộc bài học của mình."""
         if target_type == TARGET_CATEGORY:
             query = db.query(LessonCategory.id).filter(LessonCategory.id == target_id)
             condition = visible_categories_condition(user)

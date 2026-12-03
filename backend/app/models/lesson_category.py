@@ -9,14 +9,14 @@ from app.core.database import Base
 class LessonCategory(Base):
     """Lesson category or topic table.
 
-    expert_id NULL = danh mục dùng chung (Admin tạo / dữ liệu cũ); khác NULL = danh mục
-    riêng của Expert đó. Quy tắc quyền: app/service/ownership.py.
+    expert_id NULL = danh mục của Admin (Expert không thấy); khác NULL = danh mục
+    riêng của Expert đó. Không có danh mục dùng chung giữa các Expert. Quy tắc quyền: app/service/ownership.py.
     """
 
     __tablename__ = "lesson_categories"
     __table_args__ = (
         # Tên duy nhất trong phạm vi chủ sở hữu (không phân biệt hoa thường):
-        # giữa các danh mục dùng chung, và giữa các danh mục của cùng một Expert.
+        # giữa các danh mục của Admin, và giữa các danh mục của cùng một Expert.
         Index(
             "uq_lesson_categories_shared_name",
             func.lower(text("name")),

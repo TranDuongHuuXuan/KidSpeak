@@ -54,6 +54,22 @@ describe('PathTopicEditor', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
+  it('shows unavailable lessons greyed out with the reason and does not add them', async () => {
+    expertLearningPathService.selectableLessons.mockResolvedValue([
+      { id: 10, title: 'Bài sẵn sàng', word_count: 3, selectable: true },
+      { id: 11, title: 'Các loại trái cây', word_count: 3, selectable: false, unavailable_reason: 'Lỗi tạo âm thanh — hãy tạo lại âm thanh' },
+    ])
+    const wrapper = mount(PathTopicEditor, { props: { path } })
+    await wrapper.findAll('button').find((b) => b.text().includes('Thêm chủ đề')).trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Lỗi tạo âm thanh — hãy tạo lại âm thanh')
+    const blocked = wrapper.find('[aria-label^="Các loại trái cây — chưa thêm được"]')
+    expect(blocked.attributes('disabled')).toBeDefined()
+    await blocked.trigger('click')
+    await wrapper.find('[aria-label="Thêm Bài sẵn sàng"]').trigger('click')
+    expect(titles(wrapper)).toEqual(['Chào hỏi', 'Gia đình', 'Bài hát', 'Bài sẵn sàng'])
+  })
+
   it('removes a topic', async () => {
     const wrapper = mount(PathTopicEditor, { props: { path } })
     await wrapper.find('[aria-label="Bỏ Gia đình khỏi lộ trình"]').trigger('click')

@@ -91,14 +91,12 @@ class ExpertOwnershipTests(unittest.TestCase):
         return {"category_id": str(category_id), "title": title, "level": "BEGINNER", "order": "0", **extra}
 
     # 1 + 2. Danh mục ─────────────────────────────────────────────────────────
-    def test_1_expert_lists_only_own_and_shared_categories(self):
+    def test_1_expert_lists_only_own_categories(self):
         body = self.as_user("expert").get("/api/lesson-categories").json()
         ids = {item["id"] for item in body["data"]}
-        self.assertEqual(ids, {self.cat["shared"], self.cat["a"]})
-        self.assertEqual(body["pagination"]["total"], 2)
-        flags = {item["id"]: (item["is_shared"], item["can_edit"]) for item in body["data"]}
-        self.assertEqual(flags[self.cat["shared"]], (True, False))
-        self.assertEqual(flags[self.cat["a"]], (False, True))
+        self.assertEqual(ids, {self.cat["a"]})  # không thấy danh mục của Admin hay Expert khác
+        self.assertEqual(body["pagination"]["total"], 1)
+        self.assertEqual((body["data"][0]["is_shared"], body["data"][0]["can_edit"]), (False, True))
 
     def test_2_expert_cannot_access_other_expert_category(self):
         api = self.as_user("expert")
@@ -107,17 +105,20 @@ class ExpertOwnershipTests(unittest.TestCase):
         self.assertEqual(api.put(f"/api/lesson-categories/{cat_b}", data=self.category_form("X")).status_code, 404)
         self.assertEqual(api.delete(f"/api/lesson-categories/{cat_b}").status_code, 404)
 
-    def test_shared_category_is_read_only_for_experts(self):
-        shared = self.cat["shared"]
+    def test_admin_category_is_hidden_from_experts(self):
+        admin_cat = self.cat["shared"]
         api = self.as_user("expert")
-        self.assertEqual(api.get(f"/api/lesson-categories/{shared}").status_code, 200)
-        self.assertEqual(api.put(f"/api/lesson-categories/{shared}", data=self.category_form("Đổi")).status_code, 403)
-        self.assertEqual(api.delete(f"/api/lesson-categories/{shared}").status_code, 403)
+        self.assertEqual(api.get(f"/api/lesson-categories/{admin_cat}").status_code, 404)
+        self.assertEqual(api.put(f"/api/lesson-categories/{admin_cat}", data=self.category_form("Đổi")).status_code, 404)
+        self.assertEqual(api.delete(f"/api/lesson-categories/{admin_cat}").status_code, 404)
+        # Không tạo được bài học trong danh mục của Admin
+        self.assertNotEqual(api.post("/api/lessons", data=self.lesson_form(admin_cat)).status_code, 201)
 
     def test_category_name_unique_per_owner(self):
         api = self.as_user("expert")
         self.assertEqual(api.post("/api/lesson-categories", data=self.category_form("động vật")).status_code, 409)
-        self.assertEqual(api.post("/api/lesson-categories", data=self.category_form("Dùng chung")).status_code, 409)
+        # Danh mục của Admin không chiếm tên của Expert
+        self.assertEqual(api.post("/api/lesson-categories", data=self.category_form("Dùng chung")).status_code, 201)
         # Expert B tạo "Màu sắc", Expert A vẫn tạo được "Màu sắc" của riêng mình
         self.assertEqual(self.as_user("expert2").post("/api/lesson-categories", data=self.category_form("Màu sắc")).status_code, 201)
         self.assertEqual(self.as_user("expert").post("/api/lesson-categories", data=self.category_form("Màu sắc")).status_code, 201)
@@ -144,13 +145,13 @@ class ExpertOwnershipTests(unittest.TestCase):
         detail = self.as_user("expert2").get(f"/api/lessons/{lesson_b}").json()["data"]
         self.assertEqual(detail["title"], "Bài của B")  # không bị đổi
 
-    def test_lesson_category_must_be_own_or_shared(self):
+    def test_lesson_category_must_be_own(self):
         api = self.as_user("expert")
         self.assertEqual(api.post("/api/lessons", data=self.lesson_form(self.cat["b"])).status_code, 404)
         self.assertEqual(
             api.put(f"/api/lessons/{self.lesson['a']}", data=self.lesson_form(self.cat["b"], "Đổi")).status_code, 404
         )
-        self.assertEqual(api.post("/api/lessons", data=self.lesson_form(self.cat["shared"])).status_code, 201)
+        self.assertEqual(api.post("/api/lessons", data=self.lesson_form(self.cat["shared"])).status_code, 404)
         self.assertEqual(api.post("/api/lessons", data=self.lesson_form(self.cat["a"])).status_code, 201)
 
     # 6–8. Từ vựng ─────────────────────────────────────────────────────────────
@@ -198,7 +199,7 @@ class ExpertOwnershipTests(unittest.TestCase):
         # sửa bài của mình kèm creator_id của B → chủ sở hữu không đổi
         updated = api.put(
             f"/api/lessons/{self.lesson['a']}",
-            data=self.lesson_form(self.cat["shared"], "Đã sửa", creator_id=str(b)),
+            data=self.lesson_form(self.cat["a"], "Đã sửa", creator_id=str(b)),
         ).json()["data"]
         self.assertEqual(updated["created_by"], a)
         self.assertEqual(self.as_user("expert2").get(f"/api/lessons/{self.lesson['a']}").status_code, 404)
@@ -217,7 +218,7 @@ class ExpertOwnershipTests(unittest.TestCase):
             api.put(f"/api/lesson-categories/{self.cat['shared']}", data=self.category_form("Dùng chung mới")).status_code,
             200,
         )
-        # Admin tạo danh mục → danh mục dùng chung
+        # Admin tạo danh mục → danh mục của Admin (expert_id NULL, Expert không thấy)
         created = api.post("/api/lesson-categories", data=self.category_form("Hệ thống")).json()["data"]
         self.assertTrue(created["is_shared"])
         self.assertIsNone(created["expert_id"])
@@ -228,15 +229,17 @@ class ExpertOwnershipTests(unittest.TestCase):
     def test_learning_resource_attach_targets_follow_ownership(self):
         api = self.as_user("expert")
         base = "/api/expert/learning-resources"
-        # Chủ đề dùng chung: chỉ thấy từ vựng trong bài học CỦA MÌNH (không thấy "Bird" của B)
-        words = [v["word"] for v in api.get(f"{base}/categories/{self.cat['shared']}/vocabularies").json()["data"]]
-        self.assertEqual(words, ["Cat"])
+        # Danh mục của Admin: Expert không thấy, không đính kèm được
+        self.assertEqual(api.get(f"{base}/categories/{self.cat['shared']}/vocabularies").status_code, 404)
+        words = [v["word"] for v in api.get(f"{base}/categories/{self.cat['a']}/vocabularies").json()["data"]]
+        self.assertEqual(words, [])
         self.assertEqual(api.get(f"{base}/categories/{self.cat['b']}/vocabularies").status_code, 404)
         attach = f"{base}/{self.resource_a}/attachments"
         self.assertEqual(api.post(attach, json={"target_type": "CATEGORY", "target_id": self.cat["b"]}).status_code, 404)
         self.assertEqual(api.post(attach, json={"target_type": "VOCABULARY", "target_id": self.vocab["b"]}).status_code, 404)
         self.assertEqual(api.post(attach, json={"target_type": "VOCABULARY", "target_id": self.vocab["b_shared"]}).status_code, 404)
-        self.assertEqual(api.post(attach, json={"target_type": "CATEGORY", "target_id": self.cat["shared"]}).status_code, 201)
+        self.assertEqual(api.post(attach, json={"target_type": "CATEGORY", "target_id": self.cat["shared"]}).status_code, 404)
+        self.assertEqual(api.post(attach, json={"target_type": "CATEGORY", "target_id": self.cat["a"]}).status_code, 201)
         self.assertEqual(api.post(attach, json={"target_type": "VOCABULARY", "target_id": self.vocab["a"]}).status_code, 201)
 
 

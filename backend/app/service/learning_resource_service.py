@@ -277,7 +277,7 @@ class LearningResourceService:
         # Hình ảnh / âm thanh / video cần Admin duyệt; tài liệu, bảng tính, tệp nén được duyệt ngay
         needs_review = resource.resource_type in REVIEW_TYPES
         self._ensure_not_approved(self.repository.usages_for(db, [resource.id]))
-        # Chỉ chủ đề của mình / dùng chung, và từ vựng trong bài học của mình
+        # Chỉ chủ đề của mình, và từ vựng trong bài học của mình
         if not self.repository.target_accessible(db, target_type, target_id, user):
             raise LearningResourceError(
                 "Không tìm thấy chủ đề." if target_type == TARGET_CATEGORY else "Không tìm thấy từ vựng.", 404
