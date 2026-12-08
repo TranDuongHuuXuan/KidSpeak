@@ -161,12 +161,15 @@ def score_endpoint(
         if duration > MAX_AUDIO_SECONDS:
             raise HTTPException(status_code=400, detail=f"Bản ghi dài quá {int(MAX_AUDIO_SECONDS)} giây.")
         log_probs, text, confidence = engine.infer(str(wav))
+        import soundfile as sf
+
+        audio, audio_rate = sf.read(str(wav), dtype="float32")  # để đo cao độ khi chấm thanh điệu
 
     result = None
     if SCORING_METHOD == "constrained":
         try:
             scorer = ConstrainedScorer(engine.encode, engine.BLANK_ID, getattr(engine, "UNK_ID", None))
-            result = scorer.score(log_probs, target_word, text)
+            result = scorer.score(log_probs, target_word, text, audio=audio, sample_rate=audio_rate)
         except UnsupportedTextError:
             logger.info("Fallback to text scoring for %r", target_word)
     if result is None:

@@ -21,6 +21,7 @@ from collections.abc import Callable, Sequence
 import torch
 import torch.nn.functional as F
 
+from .tone_evidence import tone_pitch_evidence
 from .vn_syllable import (
     canonical,
     compose,
@@ -53,6 +54,11 @@ FULL_CREDIT_AT = float(os.getenv("SCORING_FULL_CREDIT_AT", "0.5"))
 
 def credit(p_target: float) -> float:
     return min(1.0, p_target / FULL_CREDIT_AT)
+
+
+# Trọng số của bằng chứng cao độ (F0) khi chấm thanh: log P = log P_wav2vec2 + w · log P_cao_độ.
+# 0 = tắt. Giá trị mặc định chọn bằng kiểm định chéo (tools/train_tone_model.py).
+PITCH_WEIGHT = float(os.getenv("SCORING_PITCH_WEIGHT", "0.6"))
 
 _INF_NLL = 1e6
 
@@ -88,7 +94,8 @@ class ConstrainedScorer:
 
     # ── Một thành phần của một tiếng ─────────────────────────────────────────
     def _component(self, log_probs, words: list[str], index: int, target_value: str,
-                   candidates: Sequence[str], build: Callable[[str], str]) -> dict:
+                   candidates: Sequence[str], build: Callable[[str], str],
+                   extra_evidence: dict[str, float] | None = None, extra_weight: float = 0.0) -> dict:
         texts: dict[str, str] = {}
         for value in [target_value, *candidates]:
             text = " ".join(words[:index] + [build(value)] + words[index + 1:])
@@ -96,6 +103,12 @@ class ConstrainedScorer:
         ordered = list(texts.items())
         nlls = self.nll(log_probs, [text for text, _ in ordered])
         scores = torch.tensor([-n for n in nlls])
+        if extra_evidence and extra_weight > 0:
+            # Kết hợp bằng chứng khác (cao độ giọng cho thanh điệu): cộng log-xác suất có trọng số
+            ctc_log = torch.log_softmax(scores, dim=0)
+            extra = torch.tensor([math.log(max(extra_evidence.get(value, 1.0 / len(ordered)), 1e-6))
+                                  for _, value in ordered])
+            scores = ctc_log + extra_weight * extra
         posterior = torch.softmax(scores, dim=0)
         target_text = next(text for text, value in ordered if value == target_value)
         target_pos = [text for text, _ in ordered].index(target_text)
@@ -106,10 +119,13 @@ class ConstrainedScorer:
             "p_target": p_target,
             "best": target_value if ok else ordered[best_pos][1],
             "ok": ok,
+            "posterior": {value: float(posterior[i]) for i, (_, value) in enumerate(ordered)},
         }
 
     # ── Cả từ / cụm từ ───────────────────────────────────────────────────────
-    def score(self, log_probs: torch.Tensor, target_word: str, transcription: str = "") -> dict:
+    def score(self, log_probs: torch.Tensor, target_word: str, transcription: str = "",
+              audio=None, sample_rate: int = 16000) -> dict:
+        """audio (mảng mẫu 16 kHz, tùy chọn): có thì đo cao độ giọng để chấm thanh điệu chính xác hơn."""
         raw_words = tokenize_words(target_word)
         if not raw_words:
             raise UnsupportedTextError("Từ chuẩn rỗng.")
@@ -125,6 +141,14 @@ class ConstrainedScorer:
         best_path = float(log_probs.max(dim=-1).values.sum())
         gop = (-nll_target - best_path) / max(1, len(ids))
         presence = min(1.0, max(0.0, (gop - PRESENCE_ZERO) / (PRESENCE_FULL - PRESENCE_ZERO)))
+
+        # Bằng chứng cao độ cho thanh điệu (mỗi tiếng: {thanh: xác suất} hoặc None)
+        pitch_evidence = [None] * len(words)
+        if audio is not None and PITCH_WEIGHT > 0:
+            pitch_evidence = tone_pitch_evidence(
+                audio, sample_rate, log_probs, words, self.encode, self.blank_id,
+                [tone_variants(initial, rhyme) for initial, rhyme, _tone in parsed],
+            )
 
         per_word = []
         total_max = total_got = 0.0
@@ -142,7 +166,8 @@ class ConstrainedScorer:
                 if weights["rhyme"] else {"p_target": 1.0, "best": rhyme, "ok": True}
             )
             res_tone = self._component(log_probs, words, i, tone, tone_variants(initial, rhyme),
-                                       lambda v, a=initial, r=rhyme: compose(a, r, v))
+                                       lambda v, a=initial, r=rhyme: compose(a, r, v),
+                                       extra_evidence=pitch_evidence[i], extra_weight=PITCH_WEIGHT)
 
             c_initial, c_rhyme, c_tone = (credit(r["p_target"]) for r in (res_initial, res_rhyme, res_tone))
             got = weights["initial"] * c_initial + weights["rhyme"] * c_rhyme + weights["tone"] * c_tone
@@ -210,6 +235,7 @@ class ConstrainedScorer:
                 "thanh_chuan": first["thanh_chuan"], "thanh_doc": first["thanh_doc"],
                 "raw_score": round(raw, 1),
                 "do_khop": round(gop, 3),
+                "dung_cao_do": any(e for e in pitch_evidence),
                 "so_tu_muc_tieu": len(words),
                 "theo_tu": per_word,
             },

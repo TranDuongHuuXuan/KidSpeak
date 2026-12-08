@@ -9,10 +9,16 @@ Mỗi audio được chấm với:
   - một từ khác hẳn                  → kỳ vọng điểm < 50
 
 Chạy (trong thư mục ai):
-    py -3.14 -m tools.evaluate_scoring <manifest.json> [--out ket_qua.json]
+    py -3.14 -m tools.evaluate_scoring <manifest.json> [--out ket_qua.json] [--tone-cache dac_trung.json]
+
+--tone-cache (file --cache của tools/train_tone_model.py): thêm cách "ràng buộc + cao độ", trong đó
+mỗi từ được chấm bằng bộ phân loại thanh KHÔNG học từ chính từ đó (leave-one-word-out).
 """
 import argparse
 import json
+
+import numpy as np
+import soundfile as sf
 import random
 import statistics
 import subprocess
@@ -21,7 +27,7 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
-from app.services import stt_service
+from app.services import stt_service, tone_pitch
 from app.services.constrained_scoring import ConstrainedScorer, tokenize_words
 from app.services.scoring_engine import score as text_score
 from app.services.vn_syllable import compose, parse_syllable, tone_variants
@@ -77,6 +83,7 @@ def main():
     parser.add_argument("manifest")
     parser.add_argument("--out", default=None)
     parser.add_argument("--seed", type=int, default=6)
+    parser.add_argument("--tone-cache", default=None)
     args = parser.parse_args()
 
     items = json.load(open(args.manifest, encoding="utf-8"))
@@ -85,18 +92,27 @@ def main():
     all_words = [i["word"] for i in items]
     rng = random.Random(args.seed)
     scorer = ConstrainedScorer(stt_service.encode, stt_service.BLANK_ID, stt_service.UNK_ID)
+    tone_rows = json.load(open(args.tone_cache, encoding="utf-8")) if args.tone_cache else None
 
     rows = []
     with tempfile.TemporaryDirectory() as workdir:
         for n, item in enumerate(items, 1):
             wav = to_wav16k(item["path"], workdir)
             log_probs, transcription, confidence = stt_service.infer(wav)
+            audio, rate = sf.read(wav, dtype="float32")
+            if tone_rows is not None:
+                train = [r for r in tone_rows if r["word_id"] != item["id"] and r["feature"] is not None]
+                tone_pitch._cached = tone_pitch.ToneClassifier.fit(
+                    [np.array(r["feature"]) for r in train], [r["tone"] for r in train])
             cases = {"dung": item["word"], **make_negatives(item["word"], rng, all_words)}
             for kind, target in cases.items():
                 old = text_score(target, transcription, confidence)
                 new = scorer.score(log_probs, target, transcription)
-                rows.append({"audio_word": item["word"], "kind": kind, "target": target,
-                             "heard_free": transcription, "old": old, "new": new})
+                row = {"audio_word": item["word"], "kind": kind, "target": target,
+                       "heard_free": transcription, "old": old, "new": new}
+                if tone_rows is not None:
+                    row["pitch"] = scorer.score(log_probs, target, transcription, audio=audio, sample_rate=rate)
+                rows.append(row)
             print(f"\r{n}/{len(items)}", end="", file=sys.stderr)
     print(file=sys.stderr)
 
@@ -128,6 +144,8 @@ def main():
         return result
 
     report = {"cach_cu_so_chu": summary("old"), "cach_moi_rang_buoc": summary("new")}
+    if tone_rows is not None:
+        report["rang_buoc_va_cao_do"] = summary("pitch")
     gops_pos = [r["new"]["chi_tiet"]["do_khop"] for r in rows if r["kind"] == "dung"]
     gops_neg = [r["new"]["chi_tiet"]["do_khop"] for r in rows if r["kind"] == "tu_khac"]
     report["do_khop"] = {
