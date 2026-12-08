@@ -1,19 +1,22 @@
-import { getStudentTopics } from './studentTopicService'
-import { getStudentProgress } from './studentProgressService'
+import { studentAchievementService } from './studentAchievementService'
+import { getStudentPracticeHistory, getStudentTopics, lessonLevelLabel, toUtcIso } from './studentTopicService'
+
+/**
+ * Báo cáo "Kết quả học tập" — toàn bộ từ backend:
+ *   - Chủ đề + tiến độ: getStudentTopics()  (GET /student/lessons + /student/lessons/progress)
+ *   - Lượt luyện + điểm thành phần: GET /student/lessons/practice-history
+ *   - Chuỗi ngày học + huy hiệu: GET /student/achievements/summary, /badges
+ *
+ * Dạng dữ liệu trả về giữ nguyên như bản cũ (dùng bởi StudentResults.vue và studentResultsChartService).
+ */
 
 const pronunciationParts = [
-  { key: 'initial', label: 'Âm đầu' },
-  { key: 'final', label: 'Phần vần' },
-  { key: 'tone', label: 'Thanh điệu' },
+  { key: 'initial', label: 'Âm đầu', field: 'initial_score' },
+  { key: 'final', label: 'Phần vần', field: 'final_score' },
+  { key: 'tone', label: 'Thanh điệu', field: 'tone_score' },
 ]
-
-const badgeDefinitions = [
-  { id: 'first-practice', name: 'Người mới bắt đầu', icon: 'sparkles', description: 'Xác nhận lượt luyện phát âm đầu tiên.', goal: 'attempts', target: 1 },
-  { id: 'steady-learner', name: 'Chăm chỉ học tập', icon: 'flame', description: 'Học liên tục ít nhất 3 ngày.', goal: 'streak', target: 3 },
-  { id: 'word-expert', name: 'Chuyên gia từ vựng', icon: 'book', description: 'Hoàn thành ít nhất 20 từ vựng.', goal: 'words', target: 20 },
-  { id: 'clear-voice', name: 'Bé phát âm tốt', icon: 'microphone', description: 'Đạt điểm trung bình minh họa từ 80 trở lên.', goal: 'average', target: 80 },
-  { id: 'persistent-practice', name: 'Kiên trì luyện tập', icon: 'trophy', description: 'Xác nhận ít nhất 10 lượt luyện.', goal: 'attempts', target: 10 },
-]
+const GOOD_SCORE = 80
+const WEAK_PART_SCORE = 75
 
 function localDateKey(value) {
   const date = new Date(value)
@@ -21,112 +24,90 @@ function localDateKey(value) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-function getStudyStreak(dateKeys) {
-  const studied = new Set(dateKeys)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const todayKey = localDateKey(today)
-  const yesterday = new Date(today)
-  yesterday.setDate(yesterday.getDate() - 1)
-  let cursor = studied.has(todayKey) ? today : yesterday
-  let streak = 0
-
-  while (studied.has(localDateKey(cursor))) {
-    streak += 1
-    cursor = new Date(cursor)
-    cursor.setDate(cursor.getDate() - 1)
-  }
-  return streak
-}
-
 function average(values) {
   return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null
 }
 
-export async function getStudentResults() {
-  const [topics, savedProgress] = await Promise.all([
-    getStudentTopics({ sort: 'name' }),
-    Promise.resolve(getStudentProgress()),
-  ])
-  const topicBySlug = new Map(topics.map((topic) => [topic.slug, topic]))
-  const attempts = []
-  const learningProgressHistory = []
-  const studyDates = new Set()
-  const studySessions = new Set()
+const statusLabel = (status) => (status === 'completed' ? 'Hoàn thành' : status === 'in-progress' ? 'Đang học' : 'Chưa bắt đầu')
 
-  for (const [topicSlug, entry] of Object.entries(savedProgress.topics)) {
-    const topic = topicBySlug.get(topicSlug)
-    if (!topic) continue
-    const activityDates = [
-      ...(Array.isArray(entry.activityDates) ? entry.activityDates : []),
-      entry.lastStudiedAt,
-    ]
-    for (const value of activityDates) {
-      const date = localDateKey(value)
-      if (!date) continue
-      studyDates.add(date)
-      studySessions.add(`${date}:${topicSlug}`)
+function toAttempt(item) {
+  return {
+    id: String(item.id),
+    topicSlug: String(item.lesson_id),
+    topicTitle: item.lesson_title,
+    topicLevel: lessonLevelLabel(item.lesson_level),
+    wordId: String(item.vocabulary_id),
+    word: item.word,
+    image: item.image_url || '',
+    imageAlt: `Minh họa từ ${item.word}`,
+    phonetic: item.pronunciation || '',
+    score: item.score,
+    label: 'Điểm AI',
+    practicedAt: toUtcIso(item.practiced_at),
+    components: pronunciationParts
+      .filter((part) => Number.isFinite(item[part.field]))
+      .map((part) => ({ key: part.key, label: part.label, score: Math.round(item[part.field]) })),
+  }
+}
+
+/**
+ * Tiến độ hoàn thành chủ đề theo ngày, dựng lại từ lịch sử luyện:
+ * cuối mỗi ngày, mỗi chủ đề được luyện trong ngày có % = từ đạt ngưỡng (điểm cao nhất tính đến ngày đó) / tổng từ.
+ */
+function buildLearningProgressHistory(attempts, topicBySlug, minScore) {
+  const bestByWord = new Map()
+  const history = []
+  const ascending = [...attempts].sort((a, b) => new Date(a.practicedAt) - new Date(b.practicedAt))
+  let index = 0
+  while (index < ascending.length) {
+    const date = localDateKey(ascending[index].practicedAt)
+    const touched = new Set()
+    for (; index < ascending.length && localDateKey(ascending[index].practicedAt) === date; index += 1) {
+      const attempt = ascending[index]
+      const key = `${attempt.topicSlug}:${attempt.wordId}`
+      bestByWord.set(key, Math.max(bestByWord.get(key) ?? 0, attempt.score))
+      touched.add(attempt.topicSlug)
     }
-    if (Array.isArray(entry.learningProgressHistory)) {
-      for (const item of entry.learningProgressHistory) {
-        const date = localDateKey(item?.recordedAt || item?.date)
-        if (!date || !Number.isFinite(item?.score)) continue
-        learningProgressHistory.push({
-          topicSlug,
-          topicTitle: topic.title,
-          date,
-          score: item.score,
-          label: item.label || 'Tiến độ hoàn thành chủ đề',
-        })
-      }
-    }
-    if (!entry?.wordPracticeHistory || typeof entry.wordPracticeHistory !== 'object') continue
-
-    for (const [wordId, history] of Object.entries(entry.wordPracticeHistory)) {
-      if (!Array.isArray(history)) continue
-      const word = topic.words.find((item) => item.id === wordId)
-      if (!word) continue
-
-      history.forEach((item, index) => {
-        if (!Number.isFinite(item?.score) || !localDateKey(item.practicedAt)) return
-        const studyDate = localDateKey(item.practicedAt)
-        studyDates.add(studyDate)
-        studySessions.add(`${studyDate}:${topicSlug}`)
-        attempts.push({
-          id: `${topicSlug}-${wordId}-${item.practicedAt}-${index}`,
-          topicSlug,
-          topicTitle: topic.title,
-          topicLevel: topic.level,
-          wordId,
-          word: word.word,
-          image: word.image,
-          imageAlt: word.imageAlt,
-          phonetic: word.phonetic || '',
-          score: item.score,
-          label: item.label || 'Dữ liệu minh họa',
-          practicedAt: item.practicedAt,
-          components: Array.isArray(item.components)
-            ? item.components.filter((part) => pronunciationParts.some((known) => known.key === part.key) && Number.isFinite(part.score))
-            : [],
-        })
+    for (const slug of touched) {
+      const topic = topicBySlug.get(slug)
+      if (!topic?.wordCount) continue
+      const done = [...bestByWord].filter(([key, score]) => key.startsWith(`${slug}:`) && score >= minScore).length
+      history.push({
+        topicSlug: slug,
+        topicTitle: topic.title,
+        date,
+        score: Math.round((Math.min(done, topic.wordCount) / topic.wordCount) * 100),
+        label: 'Tiến độ hoàn thành chủ đề',
       })
     }
   }
+  return history
+}
 
-  attempts.sort((a, b) => new Date(b.practicedAt) - new Date(a.practicedAt))
+const optional = (promise) => promise.then((result) => (result?.available ? result.data : null)).catch(() => null)
+
+export async function getStudentResults({ minCompletedScore = 50 } = {}) {
+  const [topics, rawHistory, summary, badges] = await Promise.all([
+    getStudentTopics({ sort: 'name' }),
+    getStudentPracticeHistory(1000),
+    optional(studentAchievementService.getSummary()),
+    optional(studentAchievementService.getBadges()),
+  ])
+  const topicBySlug = new Map(topics.map((topic) => [topic.slug, topic]))
+  const attempts = rawHistory.map(toAttempt) // mới nhất trước
+  const learningProgressHistory = buildLearningProgressHistory(attempts, topicBySlug, minCompletedScore)
+
   const topicProgress = topics.map((topic) => ({
     ...topic,
     studiedWords: topic.progress.completed,
-    statusLabel: topic.progress.status === 'completed'
-      ? 'Hoàn thành'
-      : topic.progress.status === 'in-progress' ? 'Đang học' : 'Chưa bắt đầu',
+    statusLabel: statusLabel(topic.progress.status),
   }))
   const participatedTopics = topicProgress.filter((topic) => topic.progress.status !== 'not-started')
-  const learnedWordKeys = new Set(topicProgress.flatMap((topic) =>
-    topic.progress.completedWordIds.map((wordId) => `${topic.slug}:${wordId}`)))
+  const learnedWords = topics.reduce((sum, topic) => sum + topic.progress.completed, 0)
   const practicedWordKeys = new Set(attempts.map((attempt) => `${attempt.topicSlug}:${attempt.wordId}`))
-  const byDayTopic = new Map()
 
+  // Buổi học = (ngày, chủ đề)
+  const byDayTopic = new Map()
   for (const attempt of attempts) {
     const date = localDateKey(attempt.practicedAt)
     const sessionKey = `${date}:${attempt.topicSlug}`
@@ -145,40 +126,38 @@ export async function getStudentResults() {
     session.attempts += 1
     byDayTopic.set(sessionKey, session)
   }
-
   const history = [...byDayTopic.values()]
     .map((session) => {
-      const topic = topicBySlug.get(session.topicSlug)
+      const status = topicBySlug.get(session.topicSlug)?.progress.status || 'not-started'
       return {
         ...session,
         learnedWords: session.wordIds.size,
         practicedWords: session.wordIds.size,
         averageScore: average(session.scores),
-        status: topic?.progress.status || 'not-started',
-        statusLabel: topic?.progress.status === 'completed'
-          ? 'Hoàn thành'
-          : topic?.progress.status === 'in-progress' ? 'Đang học' : 'Chưa bắt đầu',
+        status,
+        statusLabel: statusLabel(status),
         wordIds: [...session.wordIds],
       }
     })
     .sort((a, b) => b.date.localeCompare(a.date))
 
+  // Lượt mới nhất của từng từ → từ cần luyện thêm
   const latestByWord = new Map()
+  const attemptsByWord = new Map()
   for (const attempt of attempts) {
     const key = `${attempt.topicSlug}:${attempt.wordId}`
     if (!latestByWord.has(key)) latestByWord.set(key, attempt)
+    attemptsByWord.set(key, (attemptsByWord.get(key) || 0) + 1)
   }
-
-  const needsPractice = [...latestByWord.values()]
-    .filter((attempt) => attempt.score < 80 || attempt.components.some((part) => part.score < 75))
-    .map((attempt) => {
+  const needsPractice = [...latestByWord.entries()]
+    .filter(([, attempt]) => attempt.score < GOOD_SCORE || attempt.components.some((part) => part.score < WEAK_PART_SCORE))
+    .map(([key, attempt]) => {
       const weakestParts = attempt.components
-        .filter((part) => part.score < 75)
+        .filter((part) => part.score < WEAK_PART_SCORE)
         .sort((a, b) => a.score - b.score)
-      const allAttempts = savedProgress.topics[attempt.topicSlug]?.wordPracticeHistory?.[attempt.wordId] || []
       return {
         ...attempt,
-        attempts: allAttempts.length,
+        attempts: attemptsByWord.get(key),
         improvementParts: weakestParts,
         improvementLabel: weakestParts.length
           ? weakestParts.map((part) => part.label).join(', ')
@@ -187,29 +166,13 @@ export async function getStudentResults() {
     })
     .sort((a, b) => a.score - b.score)
 
-  const componentScores = pronunciationParts.map((part) => {
-    const scores = attempts.flatMap((attempt) => attempt.components
-      .filter((item) => item.key === part.key)
-      .map((item) => item.score))
-    return { ...part, score: average(scores), samples: scores.length }
+  const componentScores = pronunciationParts.map(({ key, label }) => {
+    const scores = attempts.flatMap((attempt) => attempt.components.filter((item) => item.key === key).map((item) => item.score))
+    return { key, label, score: average(scores), samples: scores.length }
   })
   const scoredParts = componentScores.filter((part) => part.score !== null)
   const bestPart = scoredParts.length ? [...scoredParts].sort((a, b) => b.score - a.score)[0] : null
   const improvePart = scoredParts.length ? [...scoredParts].sort((a, b) => a.score - b.score)[0] : null
-  const averagePronunciation = average(attempts.map((attempt) => attempt.score))
-  const averageLearning = average(participatedTopics.map((topic) => topic.progress.progress))
-  const streak = getStudyStreak([...studyDates])
-  const badgeValues = {
-    attempts: attempts.length,
-    streak,
-    words: learnedWordKeys.size,
-    average: averagePronunciation || 0,
-  }
-  const badges = badgeDefinitions.map((badge) => ({
-    ...badge,
-    earned: badgeValues[badge.goal] >= badge.target,
-    current: badgeValues[badge.goal],
-  }))
   const completedTopics = topicProgress.filter((topic) => topic.progress.status === 'completed').length
   const inProgressTopics = topicProgress.filter((topic) => topic.progress.status === 'in-progress').length
 
@@ -222,23 +185,24 @@ export async function getStudentResults() {
     componentScores,
     bestPart,
     improvePart,
-    badges,
+    badges: badges || [],
+    badgesAvailable: Boolean(badges),
     stats: {
       totalTopics: topics.length,
       participatedTopics: participatedTopics.length,
       completedTopics,
       inProgressTopics,
       notStartedTopics: topics.length - participatedTopics.length,
-      learnedWords: learnedWordKeys.size,
+      learnedWords,
       practicedWords: practicedWordKeys.size,
       practiceAttempts: attempts.length,
-      averageLearning,
-      averagePronunciation,
-      highestScore: attempts.length ? Math.max(...attempts.map((attempt) => attempt.score)) : null,
-      goalWords: new Set([...latestByWord.values()].filter((attempt) => attempt.score >= 80).map((attempt) => `${attempt.topicSlug}:${attempt.wordId}`)).size,
+      averageLearning: average(participatedTopics.map((topic) => topic.progress.progress)),
+      averagePronunciation: average(attempts.map((attempt) => attempt.score)),
+      highestScore: attempts.length ? Math.round(Math.max(...attempts.map((attempt) => attempt.score))) : null,
+      goalWords: [...latestByWord.values()].filter((attempt) => attempt.score >= GOOD_SCORE).length,
       wordsToImprove: needsPractice.length,
-      studyStreak: streak,
-      studySessions: studySessions.size,
+      studyStreak: summary?.streak_days ?? 0,
+      studySessions: byDayTopic.size,
     },
   }
 }

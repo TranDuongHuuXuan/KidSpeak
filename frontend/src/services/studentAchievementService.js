@@ -1,6 +1,8 @@
 import apiClient from '../api/axios'
 import { API_ENDPOINTS } from '../config/apiEndpoints'
-import { getStudentLearningPath, getStudentLearningPaths } from './studentTopicService'
+import { fetchPublishedLessons, getStudentLearningPath, getStudentLearningPaths } from './studentTopicService'
+
+export { fetchPublishedLessons }
 
 /**
  * Trang "Thành tích" của học viên.
@@ -8,23 +10,30 @@ import { getStudentLearningPath, getStudentLearningPaths } from './studentTopicS
  * Dữ liệu THẬT đang có (tính từ API sẵn có):
  *   - Bài học hoàn thành, tiến độ theo chủ đề ← /student/learning-paths (+ chi tiết) và /student/lessons.
  *
- * Dữ liệu CHƯA CÓ API (backend chưa triển khai) — KHÔNG gọi mạng, KHÔNG giả lập; giao diện hiện empty state.
- * Khi backend làm xong, đổi cờ tương ứng trong BACKEND_READY thành true. Hợp đồng dữ liệu dự kiến:
- *
+ * Đã có API (BACKEND_READY = true):
  *   GET /student/achievements/summary
- *     → { practiced_words, streak_days, badges_earned }
- *   GET /student/achievements/pronunciation?days=7|30|90
- *     → { average_score, good_words, needs_practice_words, points: [{ date: 'YYYY-MM-DD', average_score }] }
+ *     → { practiced_words, streak_days, longest_streak, studied_today, last_practice_date, badges_earned, badges_total }
  *   GET /student/achievements/badges
- *     → [{ id, icon, name, description, earned, earned_at?, progress?: 0..1 }]
+ *     → [{ id, icon, name, description, earned, earned_at, current, target, progress: 0..1 }]
  *   GET /student/achievements/activity?days=84
  *     → [{ date: 'YYYY-MM-DD', practice_count, lessons_completed }]
+ *   GET /student/achievements/weekly-goal
+ *     → { week_start, week_end, unit: 'words', target, completed, remaining, progress, achieved, practice_count, lessons_completed, days: [{ date, studied }] }
+ *   GET /student/achievements/recent?limit=10
+ *     → [{ id, vocabulary_id, word, lesson_id, lesson_title, score, passed, practiced_at }]
+ *   GET /student/achievements/pronunciation?days=7|30|90
+ *     → { average_score, practiced_words, good_words, needs_practice_words, attempts,
+ *         component_scores: { initial, final, tone }, points: [{ date: 'YYYY-MM-DD', average_score, attempts }] }
+ *
+ * Tắt một cờ trong BACKEND_READY → service KHÔNG gọi mạng và giao diện hiện trạng thái trống.
  */
 export const BACKEND_READY = Object.freeze({
-  summary: false,
-  pronunciation: false,
-  badges: false,
-  activity: false,
+  summary: true,
+  pronunciation: true,
+  badges: true,
+  activity: true,
+  weeklyGoal: true,
+  recent: true,
 })
 
 const BASE = '/student/achievements'
@@ -48,6 +57,12 @@ export const studentAchievementService = {
   },
   getActivity(days = 84) {
     return fetchIfReady('activity', () => apiClient.get(`${BASE}/activity`, { params: { days } }))
+  },
+  getWeeklyGoal() {
+    return fetchIfReady('weeklyGoal', () => apiClient.get(`${BASE}/weekly-goal`))
+  },
+  getRecentPractices(limit = 10) {
+    return fetchIfReady('recent', () => apiClient.get(`${BASE}/recent`, { params: { limit } }))
   },
 
   /**
@@ -96,17 +111,4 @@ export const studentAchievementService = {
       categories: [...categories.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi')),
     }
   },
-}
-
-/** Mọi bài đã duyệt & đang hoạt động (GET /student/lessons, tối đa 100 / trang). */
-async function fetchPublishedLessons() {
-  const lessons = new Map()
-  let skip = 0
-  for (let page = 0; page < 20; page += 1) {
-    const response = await apiClient.get(API_ENDPOINTS.STUDENT_LESSONS, { params: { skip, limit: 100 } })
-    for (const lesson of response?.data || []) lessons.set(lesson.id, lesson)
-    if (!response?.pagination?.has_next) break
-    skip += 100
-  }
-  return lessons
 }

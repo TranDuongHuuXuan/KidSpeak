@@ -39,7 +39,7 @@ const summaryCards = computed(() => {
     { label: 'Từ vựng đã học', value: stats.learnedWords, icon: 'education', color: 'bg-amber-50 text-amber-700', note: 'Từ đã hoàn thành' },
     { label: 'Từ đã luyện phát âm', value: stats.practicedWords, icon: 'microphone', color: 'bg-orange-50 text-orange-700', note: 'Tính theo từ riêng biệt' },
     { label: 'Tiến độ học trung bình', value: stats.averageLearning === null ? '—' : `${stats.averageLearning}%`, icon: 'chart', color: 'bg-violet-50 text-violet-700', note: 'Trung bình các chủ đề đã bắt đầu' },
-    { label: 'Điểm phát âm trung bình', value: stats.averagePronunciation === null ? '—' : `${stats.averagePronunciation}/100`, icon: 'sparkles', color: 'bg-rose-50 text-rose-700', note: 'Từ các lượt minh họa đã xác nhận' },
+    { label: 'Điểm phát âm trung bình', value: stats.averagePronunciation === null ? '—' : `${stats.averagePronunciation}/100`, icon: 'sparkles', color: 'bg-rose-50 text-rose-700', note: 'Trung bình các lượt luyện có điểm' },
   ]
 })
 
@@ -139,7 +139,7 @@ async function loadReport() {
     report.value = await getStudentResults()
   } catch (error) {
     console.error('Không thể tải kết quả học tập.', error)
-    errorMessage.value = 'Chưa thể đọc dữ liệu học tập trên thiết bị này. Hãy thử tải lại trang.'
+    errorMessage.value = 'Chưa tải được kết quả học tập. Con thử tải lại nhé!'
   } finally {
     loading.value = false
   }
@@ -162,7 +162,7 @@ onMounted(loadReport)
     </header>
 
     <div class="rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-xs leading-5 text-sky-900">
-      <strong>Dữ liệu minh họa:</strong> điểm phát âm trong bản demo được tạo sau khi con chủ động xác nhận bản ghi; đây không phải kết quả phân tích AI. Thành tích chỉ được mở khóa khi đạt điều kiện hiển thị.
+      <strong>Lưu ý:</strong> điểm phát âm do AI chấm sau mỗi lần luyện, chỉ để tham khảo — không phải kết luận về khả năng của con.
     </div>
 
     <div v-if="loading" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-live="polite">
@@ -287,7 +287,8 @@ onMounted(loadReport)
           </div>
           <div v-if="filteredTopics.length" class="grid gap-3 md:grid-cols-2">
             <article v-for="topic in filteredTopics" :key="topic.slug" class="flex gap-3 rounded-2xl border border-slate-100 p-3">
-              <img :src="topic.image" :alt="topic.imageAlt" class="h-16 w-16 shrink-0 rounded-xl object-cover" loading="lazy" />
+              <img v-if="topic.image" :src="topic.image" :alt="topic.imageAlt" class="h-16 w-16 shrink-0 rounded-xl object-cover" loading="lazy" />
+              <span v-else class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-300"><AdminIcon name="image" :size="22" /></span>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-start justify-between gap-2"><h3 class="text-sm font-extrabold text-kids-text">{{ topic.title }}</h3><span class="rounded-full px-2 py-1 text-[9px] font-bold" :class="statusClass(topic.progress.status)">{{ topic.statusLabel }}</span></div>
                 <p class="mt-1 text-[11px] text-slate-500">{{ topic.level }} · {{ topic.studiedWords }}/{{ topic.wordCount }} từ đã học</p>
@@ -334,7 +335,7 @@ onMounted(loadReport)
             <div class="grid items-center gap-2 p-3 sm:grid-cols-[1fr_auto_auto_auto]">
               <div><p class="text-xs font-extrabold text-kids-text">{{ item.topicTitle }}</p><p class="mt-1 text-[10px] text-slate-500">{{ formatDate(item.date) }} · {{ item.topicLevel }}</p></div>
               <p class="text-[11px] text-slate-600">{{ item.learnedWords }} từ học · {{ item.practicedWords }} từ luyện</p>
-              <span class="text-xs font-extrabold text-kids-text">{{ item.averageScore }}/100 <small class="font-medium text-slate-400">minh họa</small></span>
+              <span class="text-xs font-extrabold text-kids-text">{{ item.averageScore }}/100 <small class="font-medium text-slate-400">điểm TB</small></span>
               <div class="flex items-center gap-2"><span class="rounded-full px-2 py-1 text-[9px] font-bold" :class="statusClass(item.status)">{{ item.statusLabel }}</span><button type="button" class="rounded-lg p-2 text-sky-700 hover:bg-sky-50" :aria-expanded="expandedHistory === item.id" :aria-label="`${expandedHistory === item.id ? 'Ẩn' : 'Xem'} chi tiết ${item.topicTitle}`" @click="expandedHistory = expandedHistory === item.id ? '' : item.id"><AdminIcon :name="expandedHistory === item.id ? 'chevronDown' : 'arrow'" :size="16" /></button></div>
             </div>
             <div v-if="expandedHistory === item.id" class="border-t border-slate-100 bg-slate-50 px-4 py-3 text-[11px] text-slate-600">
@@ -363,7 +364,8 @@ onMounted(loadReport)
         </div>
         <div v-if="pagedWords.length" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <article v-for="item in pagedWords" :key="item.id" class="flex gap-3 rounded-2xl border border-slate-100 p-3">
-            <img :src="item.image" :alt="item.imageAlt" class="h-20 w-20 shrink-0 rounded-xl object-cover" loading="lazy" />
+            <img v-if="item.image" :src="item.image" :alt="item.imageAlt" class="h-20 w-20 shrink-0 rounded-xl object-cover" loading="lazy" />
+            <span v-else class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-300"><AdminIcon name="image" :size="24" /></span>
             <div class="min-w-0 flex-1">
               <div class="flex items-start justify-between gap-2"><div><h3 class="text-base font-extrabold text-kids-text">{{ item.word }}</h3><p class="text-[10px] text-slate-500">{{ item.phonetic || 'Chưa có phiên âm' }} · {{ item.topicTitle }}</p></div><span class="rounded-lg bg-amber-50 px-2 py-1 text-xs font-extrabold text-amber-800">{{ item.score }}/100</span></div>
               <p class="mt-2 text-[10px] leading-4 text-slate-600">{{ item.improvementLabel }} · {{ item.attempts }} lượt luyện</p>
@@ -371,7 +373,7 @@ onMounted(loadReport)
             </div>
           </article>
         </div>
-        <p v-else class="mt-4 rounded-2xl bg-emerald-50 p-6 text-center text-sm leading-6 text-emerald-800">{{ report.needsPractice.length ? 'Không có từ phù hợp với bộ lọc hiện tại.' : 'Tuyệt vời! Chưa có từ nào cần luyện thêm theo các ngưỡng điểm minh họa.' }}</p>
+        <p v-else class="mt-4 rounded-2xl bg-emerald-50 p-6 text-center text-sm leading-6 text-emerald-800">{{ report.needsPractice.length ? 'Không có từ phù hợp với bộ lọc hiện tại.' : 'Tuyệt vời! Chưa có từ nào cần luyện thêm theo ngưỡng điểm hiện tại.' }}</p>
         <div v-if="wordPageCount > 1" class="mt-4 flex items-center justify-center gap-3">
           <button type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-40" :disabled="wordPage <= 1" @click="wordPage--">Trước</button>
           <span class="text-xs text-slate-500">Trang {{ wordPage }}/{{ wordPageCount }}</span>
@@ -381,12 +383,13 @@ onMounted(loadReport)
 
       <section class="rounded-3xl border border-amber-100 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="achievements-heading">
         <div class="flex flex-wrap items-end justify-between gap-3">
-          <div><h2 id="achievements-heading" class="text-lg font-extrabold text-kids-text">Thành tích và huy hiệu</h2><p class="mt-1 text-xs text-slate-500">Huy hiệu được mở khóa dựa trên tiến độ đang lưu trên thiết bị.</p></div>
+          <div><h2 id="achievements-heading" class="text-lg font-extrabold text-kids-text">Thành tích và huy hiệu</h2><p class="mt-1 text-xs text-slate-500">Huy hiệu được mở khóa tự động từ kết quả luyện tập của con.</p></div>
           <div class="flex gap-4 text-center"><div><p class="text-lg font-extrabold text-kids-text">{{ report.stats.studyStreak }}</p><p class="text-[9px] text-slate-500">Ngày liên tục</p></div><div><p class="text-lg font-extrabold text-kids-text">{{ report.stats.studySessions }}</p><p class="text-[9px] text-slate-500">Buổi học</p></div><div><p class="text-lg font-extrabold text-kids-text">{{ report.stats.learnedWords }}</p><p class="text-[9px] text-slate-500">Từ đã học</p></div></div>
         </div>
-        <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <p v-if="!report.badges.length" class="mt-4 rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">{{ report.badgesAvailable ? 'Chưa có huy hiệu nào.' : 'Chưa tải được huy hiệu. Con thử lại sau nhé!' }}</p>
+        <div v-else class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <article v-for="badge in report.badges" :key="badge.id" class="flex gap-3 rounded-2xl border p-4" :class="badge.earned ? 'border-amber-200 bg-amber-50/60' : 'border-slate-100 bg-slate-50/70'">
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" :class="badge.earned ? 'bg-kids-primary/50 text-amber-900' : 'bg-white text-slate-400'"><AdminIcon :name="badge.icon" :size="21" /></span>
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-2xl" :class="badge.earned ? 'bg-kids-primary/50' : 'bg-white opacity-50 grayscale'" aria-hidden="true">{{ badge.icon }}</span>
             <div class="min-w-0"><div class="flex items-center gap-2"><h3 class="text-xs font-extrabold text-kids-text">{{ badge.name }}</h3><span class="rounded-full px-2 py-0.5 text-[9px] font-bold" :class="badge.earned ? 'bg-emerald-100 text-emerald-800' : 'bg-white text-slate-500'">{{ badge.earned ? 'Đã đạt' : 'Chưa đạt' }}</span></div><p class="mt-1 text-[10px] leading-4 text-slate-500">{{ badge.description }}</p><p class="mt-1 text-[10px] font-bold text-slate-600">Tiến độ: {{ Math.min(badge.current, badge.target) }}/{{ badge.target }}</p></div>
           </article>
         </div>

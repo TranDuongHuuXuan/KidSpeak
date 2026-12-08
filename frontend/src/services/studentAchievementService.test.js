@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/axios', () => ({ default: { get: vi.fn() } }))
-vi.mock('./studentTopicService', () => ({ getStudentLearningPaths: vi.fn(), getStudentLearningPath: vi.fn() }))
+vi.mock('./studentTopicService', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getStudentLearningPaths: vi.fn(),
+  getStudentLearningPath: vi.fn(),
+}))
 
 const apiClient = (await import('../api/axios')).default
 const { getStudentLearningPaths, getStudentLearningPath } = await import('./studentTopicService')
@@ -43,15 +47,31 @@ describe('studentAchievementService', () => {
     ])
   })
 
-  it('does not call missing backend endpoints and reports them unavailable', async () => {
-    expect(Object.values(BACKEND_READY).every((ready) => ready === false)).toBe(true)
-    const results = await Promise.all([
-      studentAchievementService.getSummary(),
-      studentAchievementService.getBadges(),
-      studentAchievementService.getActivity(),
-      studentAchievementService.getPronunciationProgress(7),
-    ])
-    expect(results.every((r) => r.available === false && r.data === null)).toBe(true)
-    expect(apiClient.get).not.toHaveBeenCalled()
+  it('loads summary and badges from the backend', async () => {
+    expect(BACKEND_READY.summary && BACKEND_READY.badges).toBe(true)
+    apiClient.get.mockImplementation(async (url) => ({ data: url.endsWith('/summary') ? { streak_days: 3 } : [{ id: 'streak-3', earned: true }] }))
+    const [summary, badges] = await Promise.all([studentAchievementService.getSummary(), studentAchievementService.getBadges()])
+    expect(apiClient.get).toHaveBeenCalledWith('/student/achievements/summary')
+    expect(apiClient.get).toHaveBeenCalledWith('/student/achievements/badges')
+    expect(summary).toEqual({ available: true, data: { streak_days: 3 } })
+    expect(badges).toEqual({ available: true, data: [{ id: 'streak-3', earned: true }] })
+  })
+
+  it('loads weekly goal, recent practices and activity from the backend', async () => {
+    apiClient.get.mockResolvedValue({ data: [] })
+    await studentAchievementService.getWeeklyGoal()
+    await studentAchievementService.getRecentPractices(5)
+    await studentAchievementService.getActivity(30)
+    expect(apiClient.get).toHaveBeenCalledWith('/student/achievements/weekly-goal')
+    expect(apiClient.get).toHaveBeenCalledWith('/student/achievements/recent', { params: { limit: 5 } })
+    expect(apiClient.get).toHaveBeenCalledWith('/student/achievements/activity', { params: { days: 30 } })
+  })
+
+  it('loads pronunciation progress for the selected range', async () => {
+    expect(Object.values(BACKEND_READY).every(Boolean)).toBe(true)
+    apiClient.get.mockResolvedValue({ data: { average_score: 82, points: [{ date: '2026-12-08', average_score: 82 }] } })
+    const result = await studentAchievementService.getPronunciationProgress(30)
+    expect(apiClient.get).toHaveBeenCalledWith('/student/achievements/pronunciation', { params: { days: 30 } })
+    expect(result).toEqual({ available: true, data: { average_score: 82, points: [{ date: '2026-12-08', average_score: 82 }] } })
   })
 })
