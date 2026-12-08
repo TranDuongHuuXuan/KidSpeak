@@ -4,13 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import StudentTopicCard from '../../components/student/StudentTopicCard.vue'
 import StudentLearningPathsPanel from '../../components/student/StudentLearningPathsPanel.vue'
-import { getNextUncompletedWord, getTopicProgress, startTopic, toggleTopicFlag } from '../../services/studentProgressService'
-import { getStudentTopics } from '../../services/studentTopicService'
+import { toggleTopicFlag } from '../../services/studentProgressService'
+import { filterTopics, getStudentTopics, refreshTopicFlags } from '../../services/studentTopicService'
 
 const route = useRoute()
 const router = useRouter()
 const isPronunciationPage = computed(() => route.name === 'StudentPronunciation')
-const topics = ref([])
+const allPublishedTopics = ref([]) // tải một lần từ backend; lọc / sắp xếp tại chỗ
 const loading = ref(true)
 const errorMessage = ref('')
 const search = ref('')
@@ -22,30 +22,23 @@ const sort = ref('recommended')
 const page = ref(1)
 const pageSize = ref(6)
 
-const filteredTopics = computed(() => topics.value)
+const filteredTopics = computed(() => filterTopics(allPublishedTopics.value, {
+  query: search.value,
+  level: level.value,
+  status: status.value,
+  favoritesOnly: favoritesOnly.value,
+  starredOnly: starredOnly.value,
+  sort: isPronunciationPage.value ? 'recent' : sort.value,
+}))
 const pageCount = computed(() => Math.max(1, Math.ceil(filteredTopics.value.length / pageSize.value)))
 const visibleTopics = computed(() => filteredTopics.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
-const inProgressTopics = computed(() => topics.value.filter((topic) => topic.progress.status === 'in-progress'))
 
 async function loadData() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const options = {
-      query: search.value,
-      level: level.value,
-      status: status.value,
-      favoritesOnly: favoritesOnly.value,
-      starredOnly: starredOnly.value,
-      sort: isPronunciationPage.value ? 'recent' : sort.value,
-    }
-    const [filtered, allTopics] = await Promise.all([
-      getStudentTopics(options),
-      getStudentTopics({ sort: isPronunciationPage.value ? 'recent' : 'recommended' }),
-    ])
-    topics.value = filtered
-    allPublishedTopics.value = allTopics
-    page.value = Math.min(page.value, Math.max(1, Math.ceil(filtered.length / pageSize.value)))
+    allPublishedTopics.value = await getStudentTopics()
+    page.value = Math.min(page.value, pageCount.value)
   } catch (error) {
     console.error('Không thể tải chủ đề học tập.', error)
     errorMessage.value = 'Chưa tải được chủ đề. Con thử tải lại nhé!'
@@ -54,29 +47,22 @@ async function loadData() {
   }
 }
 
-const allPublishedTopics = ref([])
-const activeTopics = computed(() => allPublishedTopics.value.filter((topic) => topic.progress.status === 'in-progress'))
+const activeTopics = computed(() => allPublishedTopics.value
+  .filter((topic) => topic.progress.status === 'in-progress')
+  .sort((a, b) => String(b.progress.lastStudiedAt || '').localeCompare(String(a.progress.lastStudiedAt || ''))))
 
 function openTopic(topic) {
-  try {
-    const progress = getTopicProgress(topic.slug, topic.words.length)
-    const nextWord = getNextUncompletedWord(topic, progress)
-    startTopic(topic.slug, nextWord?.id, topic.words.length)
-    router.push({ name: 'StudentTopicDetail', params: { topicSlug: topic.slug } })
-  } catch (error) {
-    console.error('Không thể lưu tiến độ chủ đề.', error)
-    errorMessage.value = 'Chưa lưu được tiến độ. Con thử lại nhé!'
-  }
+  router.push({ name: 'StudentTopicDetail', params: { topicSlug: topic.slug } })
 }
 
 function continueTopic(topic) {
   openTopic(topic)
 }
 
-async function toggleFlag(slug, flag) {
+function toggleFlag(slug, flag) {
   try {
     toggleTopicFlag(slug, flag)
-    await loadData()
+    allPublishedTopics.value = refreshTopicFlags(allPublishedTopics.value)
   } catch (error) {
     console.error('Không thể cập nhật lựa chọn chủ đề.', error)
     errorMessage.value = 'Chưa cập nhật được lựa chọn. Con thử lại nhé!'
@@ -85,14 +71,11 @@ async function toggleFlag(slug, flag) {
 
 watch([search, level, status, favoritesOnly, starredOnly, sort], () => {
   page.value = 1
-  loadData()
 })
 watch(pageSize, () => { page.value = 1 })
 watch(isPronunciationPage, (pronunciationMode) => {
   page.value = 1
-  const nextSort = pronunciationMode ? 'recent' : 'recommended'
-  if (sort.value === nextSort) loadData()
-  else sort.value = nextSort
+  sort.value = pronunciationMode ? 'recent' : 'recommended'
 })
 watch(() => route.query.q, (query) => {
   search.value = typeof query === 'string' ? query : ''
@@ -130,12 +113,13 @@ onMounted(() => {
       <div v-if="loading" class="h-36 animate-pulse rounded-2xl bg-white shadow-sm"></div>
       <div v-else-if="activeTopics.length" class="grid gap-4 md:grid-cols-2">
         <article v-for="topic in activeTopics" :key="topic.slug" class="flex flex-col gap-4 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
-          <img :src="topic.image" :alt="topic.imageAlt" class="h-36 w-full rounded-xl object-cover sm:h-28 sm:w-36" loading="lazy" />
+          <img v-if="topic.image" :src="topic.image" :alt="topic.imageAlt" class="h-36 w-full rounded-xl object-cover sm:h-28 sm:w-36" loading="lazy" />
+          <div v-else class="flex h-36 w-full shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-300 sm:h-28 sm:w-36"><AdminIcon name="image" :size="28" /></div>
           <div class="min-w-0 flex-1">
             <h4 class="font-extrabold text-kids-text">{{ topic.title }}</h4><p class="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{{ topic.description }}</p>
             <div class="mt-3 flex justify-between text-[11px] text-slate-500"><span>{{ topic.progress.completed }}/{{ topic.wordCount }} từ</span><span>{{ topic.progress.progress }}%</span></div>
             <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-sky-400" :style="{ width: `${topic.progress.progress}%` }"></div></div>
-            <p class="mt-2 text-[10px] text-slate-400">Học gần nhất: {{ topic.progress.lastStudiedAt ? new Date(topic.progress.lastStudiedAt).toLocaleString('vi-VN') : 'Vừa bắt đầu' }}</p>
+            <p class="mt-2 text-[10px] text-slate-400">Luyện gần nhất: {{ topic.progress.lastStudiedAt ? new Date(topic.progress.lastStudiedAt).toLocaleString('vi-VN') : 'Chưa có' }}</p>
             <button type="button" class="mt-3 rounded-xl bg-sky-100 px-4 py-2 text-xs font-extrabold text-sky-800 transition hover:bg-sky-200" @click="continueTopic(topic)">Tiếp tục học</button>
           </div>
         </article>
@@ -155,7 +139,7 @@ onMounted(() => {
           <AdminIcon name="search" :size="17" /><input v-model="search" class="min-w-0 flex-1 bg-transparent text-sm text-kids-text outline-none placeholder:text-slate-400" placeholder="Tìm tên hoặc mô tả..." aria-label="Tìm chủ đề học tập" />
           <button v-if="search" type="button" class="rounded p-1 text-slate-400 hover:text-rose-600" aria-label="Xóa tìm kiếm" @click="search = ''"><AdminIcon name="close" :size="15" /></button>
         </label>
-        <label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3"><span class="text-xs font-semibold text-slate-500">Cấp độ</span><select v-model="level" class="min-w-0 flex-1 bg-transparent py-2 text-xs font-semibold text-kids-text outline-none"><option value="">Tất cả</option><option value="Cơ bản">Cơ bản</option><option value="Khám phá">Khám phá</option></select></label>
+        <label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3"><span class="text-xs font-semibold text-slate-500">Cấp độ</span><select v-model="level" class="min-w-0 flex-1 bg-transparent py-2 text-xs font-semibold text-kids-text outline-none"><option value="">Tất cả</option><option value="Cơ bản">Cơ bản</option><option value="Trung bình">Trung bình</option><option value="Nâng cao">Nâng cao</option></select></label>
         <label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3"><span class="text-xs font-semibold text-slate-500">Tiến độ</span><select v-model="status" class="min-w-0 flex-1 bg-transparent py-2 text-xs font-semibold text-kids-text outline-none"><option value="">Tất cả</option><option value="not-started">Chưa học</option><option value="in-progress">Đang học</option><option value="completed">Đã hoàn thành</option></select></label>
         <label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3"><span class="text-xs font-semibold text-slate-500">Sắp xếp</span><select v-model="sort" class="min-w-0 flex-1 bg-transparent py-2 text-xs font-semibold text-kids-text outline-none"><option v-if="!isPronunciationPage" value="recommended">Được đề xuất</option><option value="recent">Mới nhất</option><option value="name">Tên A-Z</option><option value="progress">Tiến độ</option></select></label>
         <div class="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-full">

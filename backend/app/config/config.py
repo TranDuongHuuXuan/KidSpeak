@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     level_up_min_avg_score: float = Field(default=70.0, alias="LEVEL_UP_MIN_AVG_SCORE")
     # Một từ được tính là "xong" khi điểm cao nhất của học sinh đạt ngưỡng này.
     word_completed_min_score: float = Field(default=50.0, alias="WORD_COMPLETED_MIN_SCORE")
+    # Mục tiêu tuần của học sinh: số từ khác nhau cần luyện trong một tuần (Thứ 2 → Chủ nhật).
+    weekly_goal_words: int = Field(default=20, ge=1, alias="WEEKLY_GOAL_WORDS")
 
     # Cấu hình nạp .env (Tương thích Pydantic v2 & pydantic-settings)
     model_config = SettingsConfigDict(

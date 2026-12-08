@@ -15,6 +15,11 @@ const message = ref('')
 
 function speakWord() {
   message.value = ''
+  // Ưu tiên file đọc mẫu do hệ thống tạo (TTS phía máy chủ); không có thì dùng giọng của thiết bị.
+  if (props.word.audioUrl) {
+    new Audio(props.word.audioUrl).play().catch(() => { message.value = 'Không phát được âm thanh mẫu.' })
+    return
+  }
   if (!('speechSynthesis' in window)) {
     message.value = 'Thiết bị chưa hỗ trợ đọc bằng giọng máy.'
     return
@@ -45,18 +50,18 @@ function speakWord() {
     <div class="flex min-w-0 flex-col justify-center">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Từ {{ String(number).padStart(2, '0') }}</p>
-        <span class="rounded-full px-2.5 py-1 text-[10px] font-bold" :class="completed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'">{{ completed ? 'Đã luyện' : 'Chưa luyện' }}</span>
+        <span class="rounded-full px-2.5 py-1 text-[10px] font-bold" :class="completed ? 'bg-emerald-50 text-emerald-700' : word.attempts ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'">{{ completed ? 'Đã học' : word.attempts ? 'Cần luyện thêm' : 'Chưa luyện' }}</span>
       </div>
       <h3 class="mt-1 text-2xl font-extrabold capitalize text-kids-text">{{ word.word }}</h3>
       <p v-if="word.phonetic" class="mt-1 text-sm text-slate-500">{{ word.phonetic }}</p>
       <p v-else class="mt-1 text-xs text-slate-400">Phiên âm đang được cập nhật</p>
-      <p v-if="score !== null" class="mt-1 text-xs font-semibold text-sky-700">Lượt minh họa gần nhất: {{ score }}/100 <span class="font-normal text-slate-400">(không phải điểm AI)</span></p>
+      <p v-if="score !== null" class="mt-1 text-xs font-semibold text-sky-700">Điểm gần nhất: {{ Math.round(score) }}/100<span v-if="word.bestScore !== null" class="font-normal text-slate-400"> · cao nhất {{ Math.round(word.bestScore) }} · {{ word.attempts }} lượt</span></p>
       <p v-if="message" class="mt-2 text-xs text-rose-600" role="status">{{ message }}</p>
       <div class="mt-4 flex flex-wrap gap-2">
-        <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-800 transition hover:bg-sky-100" @click="speakWord"><AdminIcon name="volume" :size="16" /> Nghe giọng máy</button>
+        <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-800 transition hover:bg-sky-100" @click="speakWord"><AdminIcon name="volume" :size="16" /> {{ word.audioUrl ? 'Nghe đọc mẫu' : 'Nghe giọng máy' }}</button>
         <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-xl bg-kids-cta px-3 text-xs font-extrabold text-white transition hover:bg-orange-600" @click="emit('practice', word)"><AdminIcon name="microphone" :size="16" /> Luyện phát âm</button>
       </div>
-      <p class="mt-2 text-[10px] text-slate-400">Giọng đọc do thiết bị tạo, có thể khác phát âm mẫu chuẩn.</p>
+      <p v-if="!word.audioUrl" class="mt-2 text-[10px] text-slate-400">Giọng đọc do thiết bị tạo, có thể khác phát âm mẫu chuẩn.</p>
     </div>
   </article>
 </template>

@@ -132,6 +132,16 @@ class LessonService:
             "updated_at": lesson.updated_at,
         }
 
+    def vocab_image_url(self, vocab) -> str | None:
+        """vocabularies.image_url lưu OBJECT KEY trên MinIO → đổi sang URL có chữ ký để trình duyệt tải được."""
+        if not vocab.image_url:
+            return None
+        try:
+            return self.media.get_file_url(vocab.image_url)
+        except Exception:
+            logger.exception("Could not generate image URL for vocab id=%s", vocab.id)
+            return None
+
     def _vocab_data(self, vocab) -> dict:
         """Return a VocabularyResponse-compatible dict for a Vocabulary instance."""
         from app.service.tts_service import vocabulary_audio_fields
@@ -141,7 +151,7 @@ class LessonService:
             "lesson_id": vocab.lesson_id,
             "word": vocab.word,
             "pronunciation": vocab.pronunciation,
-            "image_url": vocab.image_url,
+            "image_url": self.vocab_image_url(vocab),
             **vocabulary_audio_fields(vocab, self.media),
             "order": vocab.order or 0,
             "approval_status": vocab.approval_status or "pending",

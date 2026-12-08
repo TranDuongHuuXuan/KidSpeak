@@ -12,6 +12,8 @@ const firstName = computed(() => String(user.value?.full_name || '').trim().spli
 const dashboard = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
+const weeklyGoalPercent = computed(() => dashboard.value?.weeklyGoal?.percent || 0)
+const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 async function loadDashboard() {
   loading.value = true
@@ -26,8 +28,9 @@ async function loadDashboard() {
   }
 }
 
-function openTopic(topicId) {
-  router.push({ name: 'StudentTopicDetail', params: { topicSlug: topicId } })
+// Mở đúng bài trong lộ trình (trang chi tiết lộ trình sẽ cuộn / chọn sẵn bài đó).
+function openTopic(pathId, topicId) {
+  router.push({ name: 'StudentPathDetail', params: { pathId }, query: topicId ? { topic: topicId } : {} })
 }
 
 onMounted(loadDashboard)
@@ -90,7 +93,7 @@ onMounted(loadDashboard)
       <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Thống kê học tập">
         <article v-for="stat in dashboard.stats" :key="stat.label" class="rounded-2xl border border-amber-100/80 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-md">
           <div class="flex items-start justify-between gap-3">
-            <div><p class="text-xs font-semibold text-slate-500 sm:text-sm">{{ stat.label }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-kids-text">{{ stat.value }}<span v-if="stat.suffix" class="ml-1 text-sm font-bold text-slate-400">{{ stat.suffix }}</span></p></div>
+            <div><p class="text-xs font-semibold text-slate-500 sm:text-sm">{{ stat.label }}</p><p v-if="stat.value !== null" class="mt-3 text-3xl font-extrabold tracking-tight text-kids-text">{{ stat.value }}<span v-if="stat.suffix" class="ml-1 text-sm font-bold text-slate-400">{{ stat.suffix }}</span></p><p v-else class="mt-3 text-3xl font-extrabold tracking-tight text-slate-300" aria-label="Chưa có dữ liệu">—</p></div>
             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" :class="stat.iconClass"><AdminIcon :name="stat.icon" :size="21" /></span>
           </div>
           <p class="mt-3 text-xs text-slate-400">{{ stat.note }}</p>
@@ -101,20 +104,21 @@ onMounted(loadDashboard)
         <article class="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
             <div><p class="text-xs font-bold uppercase tracking-wider text-kids-cta">Học tiếp nào!</p><h3 class="mt-1 text-lg font-extrabold text-kids-text">Con đang học dở</h3></div>
-            <span class="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">{{ dashboard.continueLearning.completed }}/{{ dashboard.continueLearning.total }} bài</span>
+            <span v-if="dashboard.continueLearning" class="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">{{ dashboard.continueLearning.completed }}/{{ dashboard.continueLearning.total }} từ</span>
           </div>
           <div v-if="dashboard.continueLearning" class="grid gap-4 p-5 sm:grid-cols-[minmax(140px,0.75fr)_minmax(0,1.25fr)] sm:px-6 sm:pb-6">
-            <img :src="dashboard.continueLearning.image" :alt="dashboard.continueLearning.title" class="h-40 w-full rounded-2xl object-cover sm:h-full sm:min-h-[180px]" />
+            <img v-if="dashboard.continueLearning.image" :src="dashboard.continueLearning.image" :alt="dashboard.continueLearning.title" class="h-40 w-full rounded-2xl object-cover sm:h-full sm:min-h-[180px]" />
+            <div v-else class="flex h-40 w-full items-center justify-center rounded-2xl bg-amber-50 text-amber-400 sm:h-full sm:min-h-[180px]"><AdminIcon name="image" :size="36" /></div>
             <div class="flex flex-col justify-center">
               <h4 class="text-xl font-extrabold text-kids-text">{{ dashboard.continueLearning.title }}</h4>
-              <p class="mt-2 text-sm leading-6 text-slate-500">{{ dashboard.continueLearning.description }}</p>
+              <p v-if="dashboard.continueLearning.description" class="mt-2 text-sm leading-6 text-slate-500">{{ dashboard.continueLearning.description }}</p>
               <div class="mt-5 flex items-center justify-between text-xs font-semibold text-slate-500">
                 <span>Tiến độ của con</span><span>{{ dashboard.continueLearning.progress }}%</span>
               </div>
               <div class="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" :aria-valuenow="dashboard.continueLearning.progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`Tiến độ ${dashboard.continueLearning.title}`">
                 <div class="h-full rounded-full bg-gradient-to-r from-kids-primary to-kids-cta transition-all" :style="{ width: `${dashboard.continueLearning.progress}%` }"></div>
               </div>
-              <button type="button" class="mt-5 inline-flex w-fit items-center gap-2 rounded-xl bg-kids-primary px-4 py-2.5 text-sm font-extrabold text-kids-text transition hover:bg-amber-400" @click="openTopic(dashboard.continueLearning.topicId)">
+              <button type="button" class="mt-5 inline-flex w-fit items-center gap-2 rounded-xl bg-kids-primary px-4 py-2.5 text-sm font-extrabold text-kids-text transition hover:bg-amber-400" @click="openTopic(dashboard.continueLearning.pathId, dashboard.continueLearning.topicId)">
                 Tiếp tục học <AdminIcon name="arrow" :size="16" />
               </button>
             </div>
@@ -127,12 +131,19 @@ onMounted(loadDashboard)
             <div><p class="text-xs font-bold uppercase tracking-wider text-sky-600">Cố lên nhé!</p><h3 class="mt-1 text-lg font-extrabold text-kids-text">Mục tiêu tuần này</h3></div>
             <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><AdminIcon name="target" :size="20" /></span>
           </div>
-          <div class="mt-5 flex items-center gap-4">
-            <div class="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full" :style="{ background: 'conic-gradient(#4fc3f7 0% 70%, #eaf6fb 70% 100%)' }">
-              <div class="flex h-[72px] w-[72px] flex-col items-center justify-center rounded-full bg-white"><span class="text-xl font-extrabold text-kids-text">7/10</span><span class="text-[9px] text-slate-400">bài học</span></div>
+          <div v-if="dashboard.weeklyGoal" class="mt-5 flex items-center gap-4">
+            <div class="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full" :style="{ background: `conic-gradient(#4fc3f7 0% ${weeklyGoalPercent}%, #eaf6fb ${weeklyGoalPercent}% 100%)` }">
+              <div class="flex h-[72px] w-[72px] flex-col items-center justify-center rounded-full bg-white"><span class="text-xl font-extrabold text-kids-text">{{ dashboard.weeklyGoal.completed }}/{{ dashboard.weeklyGoal.target }}</span><span class="text-[9px] text-slate-400">từ vựng</span></div>
             </div>
-            <div><p class="text-sm font-bold text-kids-text">Con sắp đạt mục tiêu rồi!</p><p class="mt-1 text-xs leading-5 text-slate-500">Học thêm 3 bài nữa để nhận huy hiệu tuần này.</p><div class="mt-3 flex items-center gap-1 text-kids-primary"><AdminIcon v-for="item in 3" :key="item" name="star" :size="16" /></div></div>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-kids-text">{{ dashboard.weeklyGoal.achieved ? 'Con đã đạt mục tiêu tuần này! 🎉' : dashboard.weeklyGoal.completed ? 'Cố lên, con làm được!' : 'Tuần mới, cùng bắt đầu nhé!' }}</p>
+              <p class="mt-1 text-xs leading-5 text-slate-500">{{ dashboard.weeklyGoal.achieved ? 'Con luyện thêm để giỏi hơn nữa nhé.' : `Luyện thêm ${dashboard.weeklyGoal.remaining} từ nữa để đạt mục tiêu tuần này.` }}</p>
+              <ul class="mt-3 flex gap-1.5" aria-label="Các ngày đã học trong tuần">
+                <li v-for="(day, index) in dashboard.weeklyGoal.days" :key="day.date" class="flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-bold" :class="day.studied ? 'bg-sky-400 text-white' : 'bg-slate-100 text-slate-400'" :title="day.studied ? 'Đã học' : 'Chưa học'">{{ WEEKDAY_LABELS[index] }}</li>
+              </ul>
+            </div>
           </div>
+          <div v-else class="mt-5 rounded-xl bg-kids-bg p-5 text-center text-sm text-slate-500">Chưa tải được mục tiêu tuần. Con thử lại sau nhé!</div>
         </article>
       </section>
 
@@ -144,7 +155,8 @@ onMounted(loadDashboard)
         <div v-if="dashboard.topics.length" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <article v-for="topic in dashboard.topics" :key="topic.id" class="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-md">
             <div class="relative h-36 overflow-hidden bg-kids-bg">
-              <img :src="topic.image" :alt="topic.title" class="h-full w-full object-cover transition duration-300 hover:scale-105" loading="lazy" />
+              <img v-if="topic.image" :src="topic.image" :alt="topic.title" class="h-full w-full object-cover transition duration-300 hover:scale-105" loading="lazy" />
+              <div v-else class="flex h-full w-full items-center justify-center text-amber-300"><AdminIcon name="image" :size="32" /></div>
               <span class="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-600 shadow-sm">{{ topic.level }}</span>
             </div>
             <div class="p-4">
@@ -153,13 +165,13 @@ onMounted(loadDashboard)
               <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" :aria-valuenow="topic.progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`Tiến độ ${topic.title}`">
                 <div class="h-full rounded-full bg-kids-secondary" :style="{ width: `${topic.progress}%` }"></div>
               </div>
-              <button type="button" class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-200 py-2.5 text-xs font-bold text-kids-text transition hover:border-kids-primary hover:bg-amber-50" @click="openTopic(topic.id)">
+              <button type="button" class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-200 py-2.5 text-xs font-bold text-kids-text transition hover:border-kids-primary hover:bg-amber-50" @click="openTopic(topic.pathId, topic.topicId)">
                 Xem chi tiết <AdminIcon name="arrow" :size="14" />
               </button>
             </div>
           </article>
         </div>
-        <div v-else class="rounded-2xl border border-dashed border-amber-200 bg-white p-8 text-center text-sm text-slate-500">Chưa có chủ đề học tập. Con quay lại sau nhé!</div>
+        <div v-else class="rounded-2xl border border-dashed border-amber-200 bg-white p-8 text-center text-sm text-slate-500">Con chưa có bài học nào trong lộ trình. Hãy đăng ký giáo viên để bắt đầu nhé!</div>
       </section>
 
       <section class="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
@@ -174,7 +186,7 @@ onMounted(loadDashboard)
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><AdminIcon name="microphone" :size="18" /></span>
                 <div class="min-w-0"><p class="font-bold text-kids-text">{{ activity.title }}</p><p class="mt-1 truncate text-xs text-slate-400">{{ activity.topic }} · {{ activity.time }}</p></div>
               </div>
-              <div class="flex items-center gap-3"><span class="text-sm font-extrabold text-emerald-700">{{ activity.score }} điểm</span><span class="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">{{ activity.status }}</span></div>
+              <div class="flex items-center gap-3"><span class="text-sm font-extrabold" :class="activity.passed ? 'text-emerald-700' : 'text-amber-700'">{{ activity.score }} điểm</span><span class="rounded-full px-2.5 py-1 text-[10px] font-bold" :class="activity.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ activity.status }}</span></div>
             </div>
           </div>
           <div v-else class="p-8 text-center text-sm text-slate-500">Con chưa có hoạt động nào. Cùng luyện một từ nhé!</div>
@@ -184,7 +196,7 @@ onMounted(loadDashboard)
           <div class="flex items-center justify-between gap-3"><div><h3 class="font-extrabold text-kids-text">Huy hiệu của con</h3><p class="mt-1 text-xs text-slate-400">Mỗi nỗ lực đều đáng khen!</p></div><AdminIcon name="trophy" :size="21" class="text-amber-500" /></div>
           <div v-if="dashboard.achievements.length" class="mt-4 grid grid-cols-2 gap-3">
             <div v-for="achievement in dashboard.achievements" :key="achievement.id" class="flex items-center gap-2.5 rounded-xl bg-kids-bg p-3">
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" :class="achievement.color"><AdminIcon :name="achievement.icon" :size="18" /></span>
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-xl" aria-hidden="true">{{ achievement.icon }}</span>
               <div class="min-w-0"><p class="truncate text-xs font-extrabold text-kids-text">{{ achievement.title }}</p><p class="mt-1 line-clamp-2 text-[10px] leading-4 text-slate-500">{{ achievement.detail }}</p></div>
             </div>
           </div>
@@ -193,7 +205,6 @@ onMounted(loadDashboard)
         </article>
       </section>
 
-      <p class="pb-2 text-center text-[11px] text-slate-400">Dữ liệu minh họa · Chưa kết nối máy chủ</p>
     </template>
   </section>
 </template>

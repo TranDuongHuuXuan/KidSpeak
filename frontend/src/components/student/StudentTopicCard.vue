@@ -13,7 +13,8 @@ const emit = defineEmits(['open', 'favorite', 'star'])
 <template>
   <article class="group flex h-full flex-col overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-md">
     <div class="relative h-44 overflow-hidden bg-kids-bg">
-      <img :src="topic.image" :alt="topic.imageAlt" class="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" />
+      <img v-if="topic.image" :src="topic.image" :alt="topic.imageAlt" class="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" />
+      <div v-else class="flex h-full w-full items-center justify-center text-amber-300"><AdminIcon name="image" :size="40" /></div>
       <span class="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-slate-600 shadow-sm">{{ topic.level }}</span>
       <div class="absolute right-3 top-3 flex gap-2">
         <button

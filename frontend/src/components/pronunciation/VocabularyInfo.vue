@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AdminIcon from '../admin/AdminIcon.vue'
 
 const props = defineProps({
@@ -7,46 +7,93 @@ const props = defineProps({
   topicTitle: { type: String, required: true },
 })
 
-const speaking = ref(false)
-const message = ref('')
-let speechRequest = null
+// Hai giọng đọc mẫu do hệ thống tạo (TTS phía máy chủ) cho mỗi từ:
+//   - spelling: đọc đánh vần (vd "mờ e me huyền mè" …)
+//   - normal:   đọc bình thường cả từ
+// Chưa có file đọc thường → dùng giọng tổng hợp của thiết bị; chưa có file đánh vần → nút tạm khóa.
+const voices = computed(() => [
+  {
+    key: 'spelling',
+    label: 'Đọc đánh vần',
+    hint: 'Nghe chậm từng âm',
+    icon: 'book',
+    url: props.word.spellingAudioUrl || null,
+    tone: 'bg-amber-100 text-amber-900 hover:bg-amber-200',
+  },
+  {
+    key: 'normal',
+    label: 'Đọc bình thường',
+    hint: 'Nghe cả từ',
+    icon: 'volume',
+    url: props.word.audioUrl || null,
+    tone: 'bg-sky-100 text-sky-900 hover:bg-sky-200',
+  },
+])
 
-function speakWord() {
-  message.value = ''
+const playing = ref('') // key của giọng đang phát
+const message = ref('')
+let audio = null
+
+function stop() {
+  if (audio) {
+    audio.pause()
+    audio = null
+  }
+  window.speechSynthesis?.cancel()
+  playing.value = ''
+}
+
+function speakWithDevice(key) {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
     message.value = 'Thiết bị chưa hỗ trợ giọng đọc.'
     return
   }
-  window.speechSynthesis.cancel()
-  speechRequest = new SpeechSynthesisUtterance(props.word.word)
-  speechRequest.lang = 'vi-VN'
-  speechRequest.onstart = () => { speaking.value = true }
-  speechRequest.onend = () => { speaking.value = false }
-  speechRequest.onerror = () => {
-    speaking.value = false
+  const request = new SpeechSynthesisUtterance(props.word.word)
+  request.lang = 'vi-VN'
+  request.onstart = () => { playing.value = key }
+  request.onend = () => { if (playing.value === key) playing.value = '' }
+  request.onerror = () => {
+    playing.value = ''
     message.value = 'Không thể phát giọng đọc trên thiết bị này.'
   }
-  window.speechSynthesis.speak(speechRequest)
+  window.speechSynthesis.speak(request)
 }
 
-function stopSpeech() {
-  if (!speaking.value) return
-  window.speechSynthesis.cancel()
-  speaking.value = false
+function play(voice) {
+  const wasPlaying = playing.value === voice.key
+  stop()
+  message.value = ''
+  if (wasPlaying) return // bấm lần nữa = dừng
+
+  if (!voice.url) {
+    if (voice.key === 'normal') speakWithDevice(voice.key)
+    return
+  }
+  audio = new Audio(voice.url)
+  audio.onended = () => { if (playing.value === voice.key) playing.value = '' }
+  audio.onerror = () => {
+    playing.value = ''
+    message.value = `Không phát được giọng ${voice.label.toLowerCase()}. Con thử lại nhé!`
+  }
+  playing.value = voice.key
+  audio.play().catch(() => {
+    playing.value = ''
+    message.value = `Không phát được giọng ${voice.label.toLowerCase()}. Con thử lại nhé!`
+  })
 }
 
 watch(() => props.word.id, () => {
-  window.speechSynthesis?.cancel()
-  speaking.value = false
+  stop()
   message.value = ''
 })
+onBeforeUnmount(stop)
 </script>
 
 <template>
   <section class="rounded-3xl border border-amber-100 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="vocabulary-info-heading">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-700">Danh mục 1</p>
+        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-700">Từ vựng</p>
         <h2 id="vocabulary-info-heading" class="mt-1 text-lg font-extrabold text-kids-text">Thông tin từ vựng</h2>
       </div>
       <span class="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-800">{{ topicTitle }}</span>
@@ -62,16 +109,30 @@ watch(() => props.word.id, () => {
         <p class="text-xs font-semibold text-slate-400">Từ chuẩn cần luyện</p>
         <h3 class="mt-1 text-4xl font-extrabold capitalize text-kids-text sm:text-5xl">{{ word.word }}</h3>
         <p class="mt-2 text-sm text-slate-500">{{ word.phonetic || 'Phiên âm đang được cập nhật' }}</p>
-        <p class="mt-2 text-xs text-slate-400">Hình minh họa thuộc chủ đề {{ topicTitle }}; không phải ảnh cụ thể của từ nếu chưa có ảnh riêng.</p>
-        <div class="mt-4 flex flex-wrap justify-center gap-2 md:justify-start">
-          <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sky-100 px-4 text-sm font-bold text-sky-900 transition hover:bg-sky-200" :aria-pressed="speaking" @click="speaking ? stopSpeech() : speakWord()">
-            <AdminIcon :name="speaking ? 'close' : 'volume'" :size="18" />{{ speaking ? 'Đang phát · Dừng' : 'Nghe giọng đọc' }}
-          </button>
-          <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 px-4 text-sm font-bold text-sky-800 transition hover:bg-sky-50" @click="speakWord">
-            <AdminIcon name="play" :size="16" />Nghe lại
+
+        <p class="mt-4 text-xs font-bold text-slate-500">Nghe giọng đọc mẫu</p>
+        <div class="mt-2 grid gap-2 sm:grid-cols-2">
+          <button
+            v-for="voice in voices"
+            :key="voice.key"
+            type="button"
+            class="flex min-h-14 items-center gap-3 rounded-2xl px-4 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-50"
+            :class="voice.tone"
+            :disabled="voice.key === 'spelling' && !voice.url"
+            :aria-pressed="playing === voice.key"
+            :aria-label="playing === voice.key ? `Dừng ${voice.label.toLowerCase()}` : `Nghe ${voice.label.toLowerCase()} từ ${word.word}`"
+            @click="play(voice)"
+          >
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/70">
+              <AdminIcon :name="playing === voice.key ? 'close' : voice.icon" :size="18" />
+            </span>
+            <span class="min-w-0">
+              <span class="block text-sm font-extrabold">{{ playing === voice.key ? 'Đang phát · Dừng' : voice.label }}</span>
+              <span class="block text-[11px] font-medium opacity-75">{{ voice.key === 'spelling' && !voice.url ? 'Giọng đánh vần đang được chuẩn bị' : voice.hint }}</span>
+            </span>
           </button>
         </div>
-        <p class="mt-2 text-[10px] text-slate-400">Giọng tổng hợp tiếng Việt của thiết bị, không phải âm thanh mẫu chuyên môn.</p>
+        <p v-if="!word.audioUrl" class="mt-2 text-[10px] text-slate-400">Chưa có file đọc mẫu — "Đọc bình thường" đang dùng giọng tổng hợp của thiết bị.</p>
         <p v-if="message" class="mt-2 text-xs text-rose-600" role="status">{{ message }}</p>
       </div>
     </div>

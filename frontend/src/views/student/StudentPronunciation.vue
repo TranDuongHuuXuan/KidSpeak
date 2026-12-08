@@ -10,7 +10,7 @@ import PronunciationResultPanel from '../../components/pronunciation/Pronunciati
 import RecordingPanel from '../../components/pronunciation/RecordingPanel.vue'
 import VocabularyInfo from '../../components/pronunciation/VocabularyInfo.vue'
 import { useAudioRecorder } from '../../composable/useAudioRecorder'
-import { getTopicProgress, saveCurrentWord } from '../../services/studentProgressService'
+import { saveCurrentWord } from '../../services/studentProgressService'
 import { createIllustrativePronunciationResult, getPracticeStatistics } from '../../services/studentPronunciationService'
 import { getStudentTopicBySlug } from '../../services/studentTopicService'
 
@@ -39,12 +39,8 @@ const {
 const currentIndex = computed(() => topic.value?.words.findIndex((item) => item.id === word.value?.id) ?? -1)
 const nextWord = computed(() => topic.value?.words[currentIndex.value + 1] || null)
 const previousWord = computed(() => topic.value?.words[currentIndex.value - 1] || null)
-const progressPercent = computed(() => {
-  if (!topic.value) return 0
-  const total = topic.value.words.length
-  const completed = getTopicProgress(topic.value.slug, total).completed
-  return total ? Math.round((completed / total) * 100) : 0
-})
+// Tiến độ chủ đề lấy từ backend (GET /student/lessons/{id}).
+const progressPercent = computed(() => topic.value?.progress.progress || 0)
 
 async function loadWord() {
   loading.value = true
