@@ -11,7 +11,7 @@ import RecordingPanel from '../../components/pronunciation/RecordingPanel.vue'
 import VocabularyInfo from '../../components/pronunciation/VocabularyInfo.vue'
 import { useAudioRecorder } from '../../composable/useAudioRecorder'
 import { saveCurrentWord } from '../../services/studentProgressService'
-import { createIllustrativePronunciationResult, getPracticeStatistics } from '../../services/studentPronunciationService'
+import { EMPTY_PRACTICE_STATS, getPracticeStatistics, scorePronunciation } from '../../services/studentPronunciationService'
 import { getStudentTopicBySlug } from '../../services/studentTopicService'
 
 const route = useRoute()
@@ -19,7 +19,8 @@ const router = useRouter()
 const topic = ref(null)
 const word = ref(null)
 const result = ref(null)
-const practiceStats = ref({ attempts: 0, bestScore: null, latestScore: null, completed: false, history: [] })
+const practiceStats = ref({ ...EMPTY_PRACTICE_STATS, history: [] })
+const scoring = ref(false)
 const loading = ref(true)
 const errorMessage = ref('')
 const resultError = ref('')
@@ -28,6 +29,7 @@ const {
   isRecording,
   isPlaying,
   duration,
+  audioBlob,
   hasRecording,
   errorMessage: recordingError,
   startRecording,
@@ -62,7 +64,7 @@ async function loadWord() {
       return
     }
     saveCurrentWord(topic.value.slug, word.value.id, topic.value.words.length)
-    practiceStats.value = getPracticeStatistics(topic.value.slug, word.value.id)
+    loadStats()
   } catch (error) {
     console.error('Không thể tải bài luyện phát âm.', error)
     word.value = null
@@ -72,20 +74,41 @@ async function loadWord() {
   }
 }
 
-async function confirmRecording() {
-  if (!topic.value || !word.value || !hasRecording.value || isRecording.value || isRequesting.value) return
-  resultError.value = ''
+async function loadStats() {
+  const wordId = word.value?.id
   try {
-    result.value = await createIllustrativePronunciationResult({
-      topicSlug: topic.value.slug,
-      wordId: word.value.id,
-      hasRecording: hasRecording.value,
-      totalWords: topic.value.words.length,
-    })
-    practiceStats.value = getPracticeStatistics(topic.value.slug, word.value.id)
+    const stats = await getPracticeStatistics(wordId)
+    if (word.value?.id === wordId) practiceStats.value = stats
   } catch (error) {
-    console.error('Không thể tạo kết quả minh họa.', error)
-    resultError.value = error.message || 'Không thể lưu kết quả minh họa. Hãy thử lại nhé!'
+    console.error('Không thể tải thống kê luyện tập.', error)
+    practiceStats.value = { ...EMPTY_PRACTICE_STATS, history: [] }
+  }
+}
+
+async function refreshTopicProgress() {
+  // Tiến độ chủ đề do backend tính lại sau mỗi lượt chấm → đọc lại để cập nhật thanh tiến trình
+  try {
+    const fresh = await getStudentTopicBySlug(route.params.topicSlug)
+    if (fresh && topic.value) topic.value.progress = fresh.progress
+  } catch (error) {
+    console.error('Không thể làm mới tiến độ chủ đề.', error)
+  }
+}
+
+async function confirmRecording() {
+  if (!topic.value || !word.value || !hasRecording.value || isRecording.value || isRequesting.value || scoring.value) return
+  resultError.value = ''
+  scoring.value = true
+  try {
+    const scored = await scorePronunciation(word.value.id, audioBlob.value)
+    result.value = scored
+    practiceStats.value = scored.stats
+    refreshTopicProgress()
+  } catch (error) {
+    console.error('Không thể chấm phát âm.', error)
+    resultError.value = error?.message || 'Chưa chấm được điểm. Con thử lại nhé!'
+  } finally {
+    scoring.value = false
   }
 }
 
@@ -124,7 +147,7 @@ onUnmounted(() => window.speechSynthesis?.cancel())
     </div>
 
     <div v-if="topic && word && !loading" class="rounded-2xl border border-amber-100 bg-white p-4 shadow-sm">
-      <div class="flex items-center justify-between gap-3 text-xs"><span class="font-extrabold text-kids-text">Tiến trình chủ đề</span><span class="font-bold text-slate-500">{{ progressPercent }}% · {{ practiceStats.attempts }} lượt đã xác nhận với từ này</span></div>
+      <div class="flex items-center justify-between gap-3 text-xs"><span class="font-extrabold text-kids-text">Tiến trình chủ đề</span><span class="font-bold text-slate-500">{{ progressPercent }}% · {{ practiceStats.attempts }} lượt đã chấm với từ này</span></div>
       <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100" aria-label="Tiến trình chủ đề"><div class="h-full rounded-full bg-gradient-to-r from-kids-primary to-kids-secondary transition-all" :style="{ width: `${progressPercent}%` }"></div></div>
     </div>
 
@@ -151,6 +174,7 @@ onUnmounted(() => window.speechSynthesis?.cancel())
         :is-playing="isPlaying"
         :has-recording="hasRecording"
         :confirmed="Boolean(result)"
+        :scoring="scoring"
         :duration="duration"
         :error-message="recordingError"
         @start="startRecording"
@@ -165,14 +189,14 @@ onUnmounted(() => window.speechSynthesis?.cancel())
       <section v-else class="rounded-3xl border border-dashed border-sky-200 bg-sky-50/60 p-5 text-center" aria-labelledby="result-placeholder-heading">
         <p class="text-xs font-extrabold uppercase tracking-wider text-sky-800">Danh mục 4</p>
         <h2 id="result-placeholder-heading" class="mt-1 font-extrabold text-kids-text">Kết quả chấm điểm</h2>
-        <p class="mt-2 text-xs leading-5 text-slate-500">Sau khi con ghi âm và xác nhận, kết quả minh họa sẽ hiện ở đây. Không có AI phân tích âm thanh.</p>
+        <p class="mt-2 text-xs leading-5 text-slate-500">Sau khi con ghi âm và bấm chấm điểm, máy sẽ nghe và chấm âm đầu, vần, thanh điệu ở đây.</p>
       </section>
 
       <PronunciationFeedback v-if="result" :result="result" />
       <section v-else class="rounded-3xl border border-dashed border-amber-200 bg-amber-50/50 p-5 text-center" aria-labelledby="feedback-placeholder-heading">
         <p class="text-xs font-extrabold uppercase tracking-wider text-amber-900">Danh mục 5</p>
         <h2 id="feedback-placeholder-heading" class="mt-1 font-extrabold text-kids-text">Nhận xét và sửa lỗi</h2>
-        <p class="mt-2 text-xs leading-5 text-slate-500">Nhận xét minh họa chỉ xuất hiện sau khi con xác nhận bản ghi.</p>
+        <p class="mt-2 text-xs leading-5 text-slate-500">Nhận xét và cách sửa sẽ hiện sau khi máy chấm xong bản ghi của con.</p>
       </section>
 
       <PracticeStatistics :stats="practiceStats" />
@@ -185,7 +209,7 @@ onUnmounted(() => window.speechSynthesis?.cancel())
         @next="goToWord(nextWord)"
         @retry="practiceAgain"
       />
-      <p class="pb-2 text-center text-[10px] text-slate-400">Tệp ghi âm được giữ tạm trong trình duyệt và sẽ bị xóa khi rời trang. Kết quả và thống kê là dữ liệu mô phỏng.</p>
+      <p class="pb-2 text-center text-[10px] text-slate-400">Bản ghi chỉ được gửi tới máy chấm điểm để chấm rồi bỏ đi, không được lưu lại. Điểm và thống kê được lưu trên hệ thống.</p>
     </template>
   </section>
 </template>
