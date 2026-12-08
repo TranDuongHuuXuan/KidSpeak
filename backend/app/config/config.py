@@ -55,6 +55,12 @@ class Settings(BaseSettings):
 
     # AI Service
     ai_service_url: str = Field(default="http://localhost:8001", alias="AI_SERVICE_URL")
+    # Chấm phát âm chạy wav2vec2 trên CPU: lượt đầu sau khi khởi động có thể chậm.
+    ai_timeout_seconds: float = Field(default=60.0, alias="AI_TIMEOUT_SECONDS")
+    # File ghi âm tối đa học sinh được gửi lên để chấm.
+    practice_recording_max_bytes: int = Field(default=5 * 1024 * 1024, alias="PRACTICE_RECORDING_MAX_BYTES")
+    # Hai lượt luyện cách nhau không quá số phút này thì tính chung một buổi luyện (practice_sessions).
+    practice_session_gap_minutes: int = Field(default=30, ge=1, alias="PRACTICE_SESSION_GAP_MINUTES")
 
     # Text-to-Speech Service (thư mục text-to-speech, mặc định cổng 5000)
     tts_service_url: str = Field(default="http://127.0.0.1:5000", alias="TTS_SERVICE_URL")
