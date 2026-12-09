@@ -67,3 +67,28 @@ def password_changed_email(full_name: str, changed_at: datetime) -> tuple[str, s
         f"{warning}\n"
     )
     return CHANGED_SUBJECT, html, text
+
+
+RESET_OTP_SUBJECT = "Mã khôi phục mật khẩu KidSpeak"
+
+
+
+def reset_otp_email(full_name: str, code: str, expires_minutes: int) -> tuple[str, str, str]:
+    """(tiêu đề, html, text) cho email gửi mã OTP khôi phục mật khẩu (quên mật khẩu)."""
+    name = full_name.strip() or "bạn"
+    warning = "Nếu bạn không yêu cầu khôi phục mật khẩu, hãy bỏ qua email này — mật khẩu hiện tại vẫn giữ nguyên."
+    body = f"""
+      <h1 style="margin:0 0 16px;font-size:20px;">Xin chào {escape(name)},</h1>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;">Bạn vừa yêu cầu khôi phục mật khẩu tài khoản KidSpeak. Nhập mã dưới đây để tiếp tục đặt mật khẩu mới:</p>
+      <p style="margin:0;padding:18px 0;text-align:center;background:#f4f0ff;border-radius:12px;font-family:'Courier New',monospace;font-size:36px;font-weight:bold;letter-spacing:10px;color:#4c1d95;">{escape(code)}</p>
+      <p style="margin:16px 0 0;font-size:14px;line-height:1.6;">Mã có hiệu lực trong <strong>{expires_minutes} phút</strong>. Không chia sẻ mã này với bất kỳ ai.</p>
+      {_WARNING_HTML.format(text=escape(warning))}"""
+    html = _WRAPPER.format(title=escape(RESET_OTP_SUBJECT), body=body)
+    text = (
+        f"Xin chào {name},\n\n"
+        "Bạn vừa yêu cầu khôi phục mật khẩu tài khoản KidSpeak.\n"
+        f"Mã xác nhận của bạn: {code}\n"
+        f"Mã có hiệu lực trong {expires_minutes} phút. Không chia sẻ mã này với bất kỳ ai.\n\n"
+        f"{warning}\n"
+    )
+    return RESET_OTP_SUBJECT, html, text

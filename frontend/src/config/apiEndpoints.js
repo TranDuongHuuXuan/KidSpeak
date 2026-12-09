@@ -8,6 +8,9 @@ export const API_ENDPOINTS = Object.freeze({
     CHANGE_PASSWORD_SEND_CODE: '/auth/change-password/send-code',
     CHANGE_PASSWORD_VERIFY: '/auth/change-password/verify',
     CHANGE_PASSWORD_RESEND: '/auth/change-password/resend',
+    FORGOT_PASSWORD_SEND_CODE: '/auth/forgot-password/send-code',
+    FORGOT_PASSWORD_VERIFY: '/auth/forgot-password/verify',
+    FORGOT_PASSWORD_RESET: '/auth/forgot-password/reset',
   }),
   MEDIA: Object.freeze({
     AVATAR: '/media/avatar',

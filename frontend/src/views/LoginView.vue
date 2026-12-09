@@ -8,6 +8,7 @@ import { toast } from '../composable/useToast'
 import { formatMaintenanceUntil } from '../config/systemFeatures'
 import { systemStatusStore } from '../stores/systemStatusStore'
 import GoogleSignInButton from '../components/auth/GoogleSignInButton.vue'
+import ForgotPasswordModal from '../components/auth/ForgotPasswordModal.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -34,6 +35,7 @@ const errors = reactive({
 
 const showPassword = ref(false)
 const loading = ref(false)
+const forgotOpen = ref(false)
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -152,9 +154,17 @@ function handleGoogleError(message) {
   showLoginError(message)
 }
 
-function handleFacebookLogin() {
-  // TODO: Replace this message with the Facebook OAuth flow when it is integrated.
-  errors.form = 'Đăng nhập bằng Facebook chưa được tích hợp.'
+// Quên mật khẩu: đặt mật khẩu mới xong là đã đăng nhập → vào thẳng trang chủ theo vai trò (học sinh / chuyên gia...).
+async function handleForgotSuccess(result) {
+  errors.form = ''
+  form.password = ''
+  if (result?.loggedIn) {
+    setFlashToast('Đặt lại mật khẩu thành công! Chào mừng bạn quay trở lại KidSpeak.')
+    await router.replace({ name: authStore.dashboardName || 'Home' })
+    return
+  }
+  // Chưa đăng nhập được ngay (vd. hệ thống đang bảo trì): mật khẩu mới vẫn đã được lưu.
+  toast.success('Đặt lại mật khẩu thành công', result?.notice || 'Hãy đăng nhập bằng mật khẩu mới.')
 }
 
 // Style dùng chung cho input (chỉ dùng token màu của hệ thống)
@@ -372,13 +382,14 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
                 />
                 Ghi nhớ đăng nhập
               </label>
-              <!-- Đổi thành <RouterLink to="..."> nếu dự án đã có route tương ứng -->
-              <a
-                href="/forgot-password"
-                class="rounded text-sm font-bold underline decoration-kids-cta decoration-2 underline-offset-4 outline-none focus-visible:ring-4 focus-visible:ring-kids-secondary/40"
+              <button
+                type="button"
+                class="rounded text-sm font-bold underline decoration-kids-cta decoration-2 underline-offset-4 outline-none focus-visible:ring-4 focus-visible:ring-kids-secondary/40 disabled:opacity-60"
+                :disabled="loading"
+                @click="forgotOpen = true"
               >
                 Quên mật khẩu?
-              </a>
+              </button>
             </div>
 
             </div>
@@ -417,18 +428,6 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
                   @credential="handleGoogleCredential"
                   @error="handleGoogleError"
                 />
-
-                <button
-                  type="button"
-                  class="flex h-12 min-w-0 items-center justify-center gap-2 rounded-2xl border border-kids-text/15 bg-white px-3 text-sm font-semibold text-kids-text transition hover:bg-kids-secondary/10 active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-kids-secondary/40"
-                  @click="handleFacebookLogin"
-                >
-                  <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" aria-hidden="true">
-                    <path fill="#1877F2" d="M24 12a12 12 0 1 0-13.875 11.85v-8.38H7.08V12h3.045V9.36c0-3.007 1.792-4.668 4.533-4.668 1.312 0 2.686.234 2.686.234v2.953h-1.513c-1.49 0-1.954.925-1.954 1.874V12h3.325l-.532 3.47h-2.793v8.38A12 12 0 0 0 24 12Z" />
-                    <path fill="#fff" d="m16.67 15.47.53-3.47h-3.32V9.75c0-.95.46-1.87 1.95-1.87h1.51V4.93s-1.37-.24-2.69-.24c-2.74 0-4.53 1.66-4.53 4.67V12H7.08v3.47h3.04v8.38a12.1 12.1 0 0 0 3.74 0v-8.38h2.81Z" />
-                  </svg>
-                  <span class="truncate">Facebook</span>
-                </button>
               </div>
             </div>
           </form>
@@ -448,5 +447,12 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
         </div>
       </div>
     </section>
+
+    <ForgotPasswordModal
+      v-model="forgotOpen"
+      :initial-email="form.email"
+      :remember="form.remember"
+      @success="handleForgotSuccess"
+    />
   </main>
 </template>
