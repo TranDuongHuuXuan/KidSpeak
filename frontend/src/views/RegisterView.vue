@@ -1,9 +1,15 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { authService } from '../services/authService'
 import { authStore } from '../stores/authStore'
 import { setFlashToast } from '../services/flashToast'
+import { systemStatusStore } from '../stores/systemStatusStore'
+
+// Admin › Cấu hình hệ thống: tạm dừng đăng ký + độ dài mật khẩu tối thiểu.
+const registrationClosed = computed(() => !systemStatusStore.state.account.allow_registration)
+const passwordMinLength = computed(() => systemStatusStore.state.security.password_min_length)
+onMounted(() => { void systemStatusStore.load() })
 
 const router = useRouter()
 const form = reactive({
@@ -84,8 +90,8 @@ function validateDateOfBirth() {
 function validatePassword() {
   if (!form.password) {
     errors.password = 'Bạn chưa nhập mật khẩu.'
-  } else if (form.password.length < 8 || new TextEncoder().encode(form.password).length > 72) {
-    errors.password = 'Mật khẩu cần từ 8 ký tự và không vượt quá 72 byte UTF-8.'
+  } else if (form.password.length < passwordMinLength.value || new TextEncoder().encode(form.password).length > 72) {
+    errors.password = `Mật khẩu cần từ ${passwordMinLength.value} ký tự và không vượt quá 72 byte UTF-8.`
   } else if (
     !/[a-z]/.test(form.password) ||
     !/[A-Z]/.test(form.password) ||
@@ -266,6 +272,15 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
             {{ successMessage }}
           </div>
 
+          <div
+            v-if="registrationClosed"
+            class="mb-5 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-800"
+            role="status"
+            data-test="registration-closed"
+          >
+            Hệ thống đang tạm dừng đăng ký tài khoản mới. Bạn vui lòng quay lại sau nhé!
+          </div>
+
           <form class="flex flex-col gap-6" novalidate @submit.prevent="handleSubmit">
             <div class="flex flex-col gap-5">
               <div class="flex flex-col gap-2">
@@ -374,7 +389,7 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
                   {{ errors.password }}
                 </p>
                 <p v-else id="password-hint" class="text-xs text-kids-text/60">
-                  Từ 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.
+                  Từ {{ passwordMinLength }} ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.
                 </p>
               </div>
 
@@ -438,7 +453,7 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
             <button
               type="submit"
               class="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-kids-cta px-6 text-base font-semibold text-kids-text shadow-md outline-none transition hover:brightness-95 focus-visible:ring-4 focus-visible:ring-kids-secondary/50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-70"
-              :disabled="loading"
+              :disabled="loading || registrationClosed"
               :aria-busy="loading"
             >
               <svg

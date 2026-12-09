@@ -20,6 +20,7 @@ from app.service.auth_service import (
     RegistrationConflictError,
 )
 from app.service.auth_service import AuthService
+from app.service.system_settings_service import system_settings_service
 
 auth_router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -39,6 +40,18 @@ async def register(
     data: RegisterSchema,
     db: Session = Depends(get_db),
 ):
+    config = system_settings_service.safe_config(db)
+    blocked = system_settings_service.registration_blocked(config)
+    if blocked:
+        status_code = blocked.pop("status")
+        return JSONResponse(status_code=status_code, content={"success": False, **blocked})
+    min_length = system_settings_service.password_min_length(config)
+    if len(data.password) < min_length:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"success": False, "message": f"Mật khẩu cần có ít nhất {min_length} ký tự."},
+        )
+
     try:
         user = await AuthService.register_user(db, data)
 
@@ -86,7 +99,12 @@ async def login(
     db: Session = Depends(get_db)
 ):
     try:
-        result = AuthService.login_user(db, data)
+        config = system_settings_service.safe_config(db)
+        result = AuthService.login_user(db, data, system_settings_service.session_minutes(config))
+        blocked = system_settings_service.login_blocked(config, result.user_principal.role_name)
+        if blocked:
+            status_code = blocked.pop("status")
+            return JSONResponse(status_code=status_code, content={"success": False, **blocked})
 
         return DataResponse.custom_response(
             data=result,

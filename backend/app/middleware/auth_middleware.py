@@ -4,7 +4,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from app.core.database import SessionLocal
-from app.core.security import resolve_current_user
+from app.core.security import normalize_role_name, resolve_current_user
+from app.service.system_settings_service import system_settings_service
 
 async def authenticate_user(request: Request):
     auth_header = request.headers.get("Authorization")
@@ -24,8 +25,10 @@ async def authenticate_user(request: Request):
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, api_prefix: str = ""):
+    def __init__(self, app, api_prefix: str = "", session_factory=None):
         super().__init__(app)
+        self.__api_prefix = api_prefix.rstrip("/")
+        self.__session_factory = session_factory or SessionLocal
         self.__exact_path_rules = self.process_path_rules(
             self.__disable_auth_paths,
             api_prefix=api_prefix,
@@ -54,6 +57,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         "/payment/create-payment",
         "/products/flash-sale",
         "/health",
+        "/system/status",
         "/"
     ]
 
@@ -114,6 +118,16 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         return False
 
+    def check_system_access(self, user, path: str, method: str) -> dict | None:
+        """Bảo trì toàn hệ thống / chức năng đang bảo trì hoặc bị tắt (Admin luôn được bỏ qua)."""
+        role = normalize_role_name(user.role.name if getattr(user, "role", None) else None)
+        if role == "ADMIN":
+            return None
+        if self.__api_prefix and path.startswith(self.__api_prefix + "/"):
+            path = path[len(self.__api_prefix):]
+        config = system_settings_service.get_cached_config(self.__session_factory)
+        return system_settings_service.check_access(config, role, path, method)
+
     async def dispatch(self, request: Request, call_next):
         try:
             path = request.url.path
@@ -125,6 +139,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
             
             if not self.should_bypass_auth(path, method):
                 await authenticate_user(request)
+                blocked = self.check_system_access(request.state.user, path, method)
+                if blocked:
+                    status_code = blocked.pop("status")
+                    return JSONResponse(status_code=status_code, content={"success": False, **blocked})
 
             return await call_next(request)
 

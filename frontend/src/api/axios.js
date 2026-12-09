@@ -4,6 +4,8 @@ import { getAccessToken } from './authToken'
 import { normalizeApiError } from './apiError'
 import { authStore } from '../stores/authStore'
 
+const SYSTEM_BLOCK_CODES = new Set(['SYSTEM_MAINTENANCE', 'FEATURE_MAINTENANCE', 'FEATURE_DISABLED'])
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: API_TIMEOUT_MS,
@@ -36,7 +38,12 @@ apiClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
     const errorCode = error.response?.data?.code || error.response?.data?.detail?.code
-    if (error.response?.status === 403 && errorCode === 'ACCOUNT_DISABLED') {
+    if (SYSTEM_BLOCK_CODES.has(errorCode)) {
+      // Bảo trì toàn hệ thống / chức năng đang bảo trì hoặc bị tắt: router làm mới trạng thái và chuyển trang.
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kidspeak:system-blocked', { detail: { code: errorCode } }))
+      }
+    } else if (error.response?.status === 403 && errorCode === 'ACCOUNT_DISABLED') {
       authStore.clear()
       if (typeof window !== 'undefined' && !window.__kidspeakAccountDisabledHandled) {
         window.__kidspeakAccountDisabledHandled = true

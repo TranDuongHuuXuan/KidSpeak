@@ -5,10 +5,13 @@ import { authService } from '../services/authService'
 import { authStore } from '../stores/authStore'
 import { consumeFlashToast, setFlashToast } from '../services/flashToast'
 import { toast } from '../composable/useToast'
+import { formatMaintenanceUntil } from '../config/systemFeatures'
+import { systemStatusStore } from '../stores/systemStatusStore'
 
 const router = useRouter()
 const route = useRoute()
 onMounted(() => {
+  void systemStatusStore.load()
   const message = consumeFlashToast()
   if (message) toast.success(message)
 })
@@ -59,6 +62,10 @@ function showLoginError(message) {
 }
 
 function getLoginErrorMessage(error) {
+  if (error?.code === 'SYSTEM_MAINTENANCE') {
+    const until = formatMaintenanceUntil(error.data?.until)
+    return until ? `${error.message} Dự kiến hoàn tất: ${until}.` : error.message
+  }
   if (error?.status === 401 || error?.status === 400) {
     return 'Email hoặc mật khẩu không chính xác.'
   }
@@ -399,7 +406,7 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
         </div>
 
         <!-- Đăng ký -->
-        <div class="mt-5">
+        <div v-if="systemStatusStore.state.account.allow_registration" class="mt-5">
             <p class="text-center text-sm">
                 Chưa có tài khoản?
                 <a

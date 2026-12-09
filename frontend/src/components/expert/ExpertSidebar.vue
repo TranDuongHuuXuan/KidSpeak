@@ -1,5 +1,8 @@
 <script setup>
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { systemStatusStore } from '../../stores/systemStatusStore'
+import { FEATURE_STATES } from '../../config/systemFeatures'
 import AdminIcon from '../admin/AdminIcon.vue'
 import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import logo from '../../assets/logo_project.png'
@@ -16,7 +19,7 @@ const router = useRouter()
 const { name: accountName, initials, roleLabel, email, avatarUrl, loadAvatar } = useCurrentAccount()
 loadAvatar()
 
-const groups = [
+const allGroups = [
   { title: 'Tổng quan', links: [{ name: 'ExpertDashboard', label: 'Dashboard', icon: 'dashboard' }] },
   {
     title: 'Nội dung học tập',
@@ -49,6 +52,16 @@ const groups = [
     ],
   },
 ]
+
+// Chức năng bị Admin tắt → ẩn; đang bảo trì → vẫn hiện kèm nhãn "Bảo trì" (Admin › Phân quyền chức năng).
+const groups = computed(() => allGroups
+  .map((group) => ({
+    ...group,
+    links: group.links
+      .map((link) => ({ ...link, state: systemStatusStore.routeState(link.name, 'EXPERT') }))
+      .filter((link) => link.state !== FEATURE_STATES.OFF),
+  }))
+  .filter((group) => group.links.length))
 
 async function logout() {
   if (!await authStore.logout()) return
@@ -84,7 +97,7 @@ async function logout() {
             :to="{ name: link.name }"
             class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
             active-class="!bg-blue-50 !text-blue-700 shadow-sm"
-            :title="collapsed ? link.label : undefined"
+            :title="collapsed ? (link.state === 'maintenance' ? `${link.label} (đang bảo trì)` : link.label) : undefined"
             @click="emit('navigate')"
           >
             <span class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition group-hover:bg-white group-hover:text-blue-600 group-[.router-link-active]:bg-blue-100 group-[.router-link-active]:text-blue-700">
@@ -93,6 +106,7 @@ async function logout() {
             </span>
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ link.label }}</span>
             <ChatUnreadBadge v-if="!collapsed && link.name === 'ExpertMessages'" />
+            <span v-if="!collapsed && link.state === 'maintenance'" class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700" data-test="maintenance-badge">Bảo trì</span>
             <AdminIcon v-if="!collapsed && $route.name === link.name" name="arrow" :size="15" />
           </RouterLink>
         </div>

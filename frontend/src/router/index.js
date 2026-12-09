@@ -26,6 +26,8 @@ import ExpertLessons from '../views/expert/ExpertLessons.vue'
 import NewsPage from '../views/news/NewsPage.vue'
 import NewsDetailPage from '../views/news/NewsDetailPage.vue'
 import { authStore } from '../stores/authStore'
+import { systemStatusStore } from '../stores/systemStatusStore'
+import { systemAccessRedirect } from './systemAccess'
 
 const routes = [
   {
@@ -129,7 +131,7 @@ const routes = [
       { path: 'dashboard', name: 'AdminDashboard', component: AdminDashboard, meta: { title: 'Tổng quan' } },
       { path: 'users', name: 'AdminUsers', component: AdminUsers, meta: { title: 'Quản lý người dùng' } },
       { path: 'messages', name: 'AdminMessages', component: AdminChat, meta: { title: 'Tin nhắn' } },
-      { path: 'roles', name: 'AdminRoles', component: AdminRoles, meta: { title: 'Quản lý phân quyền' } },
+      { path: 'roles', name: 'AdminRoles', component: AdminRoles, meta: { title: 'Phân quyền chức năng' } },
       { path: 'verification', name: 'AdminVerification', component: AdminVerification, meta: { title: 'Xác thực giáo viên' } },
       { path: 'lessons', name: 'AdminLessons', component: AdminLessons, meta: { title: 'Kiểm duyệt bài học' } },
       { path: 'notifications', name: 'AdminNotifications', component: AdminNotifications, meta: { title: 'Thông báo hệ thống' } },
@@ -137,6 +139,12 @@ const routes = [
       { path: 'resource-review', name: 'AdminResourceReview', component: () => import('../views/admin/AdminResourceReview.vue'), meta: { title: 'Duyệt kho học liệu' } },
       { path: 'summary', name: 'AdminSummary', component: AdminSummary, meta: { title: 'Tổng hợp' } },
     ],
+  },
+  {
+    path: '/maintenance',
+    name: 'Maintenance',
+    component: () => import('../views/MaintenanceView.vue'),
+    meta: { title: 'Đang bảo trì', requiresAuth: true },
   },
   {
     path: '/header-preview',
@@ -195,10 +203,22 @@ router.beforeEach(async (to) => {
     }
   }
 
+  if (user && requiresAuth) {
+    const redirect = await systemAccessRedirect(to)
+    if (redirect) return redirect
+  }
+
   document.title = to.meta.title
     ? `${to.meta.title} | KidSpeak`
     : 'KidSpeak'
 })
+
+async function recheckCurrentRoute() {
+  const current = router.currentRoute.value
+  if (!authStore.hasSession || !current.matched.some((record) => record.meta.requiresAuth)) return
+  const redirect = await systemAccessRedirect(current)
+  if (redirect) void router.replace(redirect)
+}
 
 if (typeof window !== 'undefined') {
   window.addEventListener('kidspeak:auth-expired', () => {
@@ -208,6 +228,12 @@ if (typeof window !== 'undefined') {
         query: { redirect: router.currentRoute.value.fullPath },
       })
     }
+  })
+  // Trạng thái hệ thống vừa làm mới (định kỳ 60s) → kiểm tra lại trang đang mở.
+  window.addEventListener('kidspeak:system-status', () => { void recheckCurrentRoute() })
+  // API trả mã bảo trì / chức năng tắt → làm mới trạng thái ngay rồi kiểm tra lại.
+  window.addEventListener('kidspeak:system-blocked', () => {
+    void systemStatusStore.load({ force: true }).then(recheckCurrentRoute)
   })
 }
 

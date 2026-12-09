@@ -28,6 +28,7 @@ from app.controller.student_learning_path_controller import student_learning_pat
 from app.controller.student_expert_controller import student_expert_router
 from app.controller.student_achievement_controller import student_achievement_router
 from app.controller.student_pronunciation_controller import student_pronunciation_router
+from app.controller.system_settings_controller import admin_settings_router, system_router
 from app.core.logger import logger
 from app.middleware.auth_middleware import AuthMiddleware
 
@@ -164,6 +165,8 @@ app.include_router(student_learning_path_router, prefix=API_PREFIX)
 app.include_router(student_expert_router, prefix=API_PREFIX)
 app.include_router(student_achievement_router, prefix=API_PREFIX)
 app.include_router(student_pronunciation_router, prefix=API_PREFIX)
+app.include_router(system_router, prefix=API_PREFIX)
+app.include_router(admin_settings_router, prefix=API_PREFIX)
 app.add_middleware(AuthMiddleware, api_prefix=API_PREFIX)
 
 # Cấu hình CORS

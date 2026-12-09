@@ -103,7 +103,7 @@ class AuthService:
             raise
 
     @staticmethod
-    def login_user(db: Session, data: LoginSchema) -> LoginResponseSchema:
+    def login_user(db: Session, data: LoginSchema, session_minutes: int | None = None) -> LoginResponseSchema:
         existing_user = db.query(User).filter(User.email == data.email).first()
 
         if not existing_user:
@@ -125,7 +125,8 @@ class AuthService:
                 "sub": str(existing_user.id),
                 "email": existing_user.email,
                 "role": role_name,
-            }
+            },
+            exprices_delta=session_minutes,
         )
 
         user_principal = UserSchema.model_validate(existing_user).model_copy(

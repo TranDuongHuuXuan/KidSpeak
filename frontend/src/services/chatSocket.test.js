@@ -94,6 +94,22 @@ describe('ChatSocket', () => {
     }
   })
 
+  it('Tin nhắn bị Admin tắt / bảo trì (4503) → dừng, KHÔNG đăng xuất, KHÔNG kết nối lại', () => {
+    const failed = vi.fn()
+    const unavailable = vi.fn()
+    const s = createSocket()
+    s.on('auth-failed', failed)
+    s.on('unavailable', unavailable)
+    s.connect()
+    FakeWebSocket.latest().serverOpen()
+    FakeWebSocket.latest().serverClose(4503, 'chat_unavailable')
+    vi.advanceTimersByTime(60000)
+    expect(FakeWebSocket.instances).toHaveLength(1)
+    expect(unavailable).toHaveBeenCalledWith({ code: 4503, reason: 'chat_unavailable' })
+    expect(failed).not.toHaveBeenCalled()
+    expect(s.status.value).toBe('closed')
+  })
+
   it('bị giới hạn kết nối (4429) → đợi lâu hơn mới thử lại', () => {
     socket.connect()
     FakeWebSocket.latest().serverClose(4429)

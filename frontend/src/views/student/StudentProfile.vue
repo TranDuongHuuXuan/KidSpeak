@@ -10,6 +10,7 @@ import { mediaStorageService } from '../../services/mediaStorageService'
 import { expertUpgradeService } from '../../services/expertUpgradeService'
 import { authService } from '../../services/authService'
 import { toast } from '../../composable/useToast'
+import { systemStatusStore } from '../../stores/systemStatusStore'
 
 const router = useRouter()
 const activating = ref(false)
@@ -31,7 +32,9 @@ const successMessage = ref('')
 const today = new Date().toISOString().slice(0, 10)
 
 const latestRequest = computed(() => upgradeHistory.value[0] || null)
-const canRequestUpgrade = computed(() => profile.value?.roleName !== 'EXPERT' && (!latestRequest.value || latestRequest.value.status === 'rejected'))
+// Admin › Cấu hình hệ thống có thể tạm dừng nhận yêu cầu làm giáo viên.
+const teacherRequestsOpen = computed(() => systemStatusStore.state.account.allow_teacher_requests)
+const canRequestUpgrade = computed(() => teacherRequestsOpen.value && profile.value?.roleName !== 'EXPERT' && (!latestRequest.value || latestRequest.value.status === 'rejected'))
 
 function openUpgradeForm(previousRequest = null) {
   selectedPreviousRequest.value = previousRequest
@@ -354,6 +357,7 @@ onMounted(loadProfile)
             </template>
             <button v-if="latestRequest?.status === 'approved'" type="button" :disabled="activating" class="mt-3 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-50" @click="activateTeacher">{{ activating ? '\u0110ang k\u00edch ho\u1ea1t...' : '\u0054r\u1edf th\u00e0nh gi\u00e1o vi\u00ean' }}</button>
           </div>
+          <p v-if="!teacherRequestsOpen && profile?.roleName !== 'EXPERT' && latestRequest?.status !== 'approved'" class="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700" data-test="teacher-requests-closed">Hệ thống đang tạm dừng nhận yêu cầu đăng ký làm giáo viên.</p>
           <button v-if="canRequestUpgrade" type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-kids-cta px-4 text-xs font-extrabold text-white hover:bg-orange-600" @click="openUpgradeForm(latestRequest?.status === 'rejected' ? latestRequest : null)"><AdminIcon name="send" :size="15" />Gửi yêu cầu nâng cấp tài khoản</button>
         </div>
         <div v-if="upgradeHistory.length" class="border-t border-slate-100 px-4 py-4 sm:px-6">
@@ -363,7 +367,7 @@ onMounted(loadProfile)
               <div><p class="text-[11px] font-bold text-slate-700">#{{ request.id }} · {{ formatDate(request.submitted_at || request.submittedAt, true) }}</p><p v-if="request.reviewed_at || request.reviewedAt" class="mt-1 text-[10px] text-slate-500">Xét duyệt {{ formatDate(request.reviewed_at || request.reviewedAt, true) }}<span v-if="request.review_note || request.note"> · {{ request.review_note || request.note }}</span></p><p v-else class="mt-1 text-[10px] text-slate-500">Chưa có ngày xét duyệt</p></div><p v-if="request.status === 'rejected'" class="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-[10px] leading-4 text-rose-800"><strong>L&#253; do t&#7915; ch&#7889;i:</strong> {{ request.review_note || request.note || 'Kh&#244;ng c&#243; l&#253; do &#273;&#432;&#7907;c ghi nh&#7853;n.' }}</p>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="w-fit rounded-full px-2.5 py-1 text-[9px] font-bold" :class="statusStyle(request.status)">{{ statusLabel(request.status) }}</span>
-                <button v-if="request.status === 'rejected' && profile.roleName !== 'EXPERT'" type="button" class="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-kids-cta px-3 py-1.5 text-[10px] font-bold text-white hover:bg-orange-600" @click="openUpgradeForm(request)"><AdminIcon name="send" :size="13" />G&#7917;i l&#7841;i y&#234;u c&#7847;u</button>
+                <button v-if="teacherRequestsOpen && request.status === 'rejected' && profile.roleName !== 'EXPERT'" type="button" class="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-kids-cta px-3 py-1.5 text-[10px] font-bold text-white hover:bg-orange-600" @click="openUpgradeForm(request)"><AdminIcon name="send" :size="13" />G&#7917;i l&#7841;i y&#234;u c&#7847;u</button>
               </div>
               <div v-if="request.documents?.length" class="flex flex-wrap gap-2 sm:col-span-2">
                 <button v-for="(document, index) in request.documents" :key="document.file_key" type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100" @click="openUpgradeDocument(request, index)">{{ document.file_name }} · xem/tải</button>

@@ -40,6 +40,7 @@ CONVERSATION_UPDATED = "conversation.updated"
 CLOSE_UNAUTHORIZED = 4401
 CLOSE_FORBIDDEN = 4403
 CLOSE_IDLE_TIMEOUT = 4408
+CLOSE_UNAVAILABLE = 4503  # Tin nhắn bị Admin tắt / bảo trì → client dừng kết nối nhưng KHÔNG đăng xuất
 CLOSE_RATE_LIMITED = 4429  # gửi frame dồn dập hoặc mở quá nhiều kết nối
 CLOSE_MESSAGE_TOO_BIG = 1009
 

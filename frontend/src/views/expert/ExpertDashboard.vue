@@ -7,6 +7,9 @@ import { useChatStore } from '../../stores/chatStore'
 import { initialsOf } from '../../composable/useCurrentAccount'
 import { expertStudentService } from '../../services/expertStudentService'
 import { expertLearningPathService } from '../../services/expertLearningPathService'
+import FeatureGate from '../../components/common/FeatureGate.vue'
+import { featureStateOf, isFeatureActive } from '../../composable/useFeatureState'
+import { systemStatusStore } from '../../stores/systemStatusStore'
 
 const router = useRouter()
 const chatStore = useChatStore()
@@ -16,9 +19,11 @@ const studentTotal = ref(null)
 const paths = ref([])
 
 onMounted(async () => {
+  await systemStatusStore.load()
+  // Lộ trình đang bảo trì / tắt → API bị chặn, không gọi.
   const [studentsResult, pathsResult] = await Promise.allSettled([
     expertStudentService.list({ skip: 0, limit: 5 }),
-    expertLearningPathService.list(),
+    isFeatureActive('expert.learning_paths') ? expertLearningPathService.list() : Promise.resolve([]),
   ])
   if (studentsResult.status === 'fulfilled') {
     recentStudents.value = studentsResult.value?.data || []
@@ -29,23 +34,29 @@ onMounted(async () => {
 
 const standardReady = computed(() => paths.value.filter((path) => path.path_type === 'STANDARD' && path.main_topic_count > 0).length)
 const personalActive = computed(() => paths.value.filter((path) => path.path_type === 'PERSONAL' && path.status === 'ACTIVE').length)
+// Mỗi ô số liệu / thao tác nhanh gắn với một chức năng: Tắt → ẩn, Bảo trì → hiện "Đang bảo trì".
 const stats = computed(() => [
-  { label: 'Chủ đề quản lý', value: expertData.topics.length, note: 'Tất cả trạng thái', icon: 'lessons', iconClass: 'bg-violet-50 text-violet-600' },
-  { label: 'Từ vựng', value: expertData.vocabulary.length, note: 'Trong các chủ đề của bạn', icon: 'book', iconClass: 'bg-sky-50 text-sky-600' },
-  { label: 'Học viên phụ trách', value: studentTotal.value ?? '—', note: 'Được phân công', icon: 'users', iconClass: 'bg-blue-50 text-blue-600' },
-  { label: 'Lộ trình chuẩn có nội dung', value: `${standardReady.value}/3`, note: 'Cơ bản · Trung bình · Cao cấp', icon: 'route', iconClass: 'bg-emerald-50 text-emerald-600' },
-  { label: 'Lộ trình riêng đang áp dụng', value: personalActive.value, note: 'Tối đa 3 lộ trình / học viên', icon: 'target', iconClass: 'bg-rose-50 text-rose-600' },
-])
-
-const quickActions = [
-  { label: 'Tạo chủ đề mới', description: 'Soạn nội dung học tập', icon: 'plus', route: 'ExpertTopics', query: { create: '1' } },
-  { label: 'Thêm từ vựng', description: 'Bổ sung từ mới vào chủ đề', icon: 'book', route: 'ExpertVocabulary', query: { create: '1' } },
-  { label: 'Xây dựng lộ trình', description: 'Sắp xếp các chủ đề học', icon: 'route', route: 'ExpertPaths', query: { create: '1' } },
-  { label: 'Xem tiến độ học viên', description: 'Theo dõi kết quả gần đây', icon: 'chart', route: 'ExpertProgress' },
+  { feature: 'expert.content', label: 'Chủ đề quản lý', value: expertData.topics.length, note: 'Tất cả trạng thái', icon: 'lessons', iconClass: 'bg-violet-50 text-violet-600' },
+  { feature: 'expert.content', label: 'Từ vựng', value: expertData.vocabulary.length, note: 'Trong các chủ đề của bạn', icon: 'book', iconClass: 'bg-sky-50 text-sky-600' },
+  { feature: 'expert.students', label: 'Học viên phụ trách', value: studentTotal.value ?? '—', note: 'Được phân công', icon: 'users', iconClass: 'bg-blue-50 text-blue-600' },
+  { feature: 'expert.learning_paths', label: 'Lộ trình chuẩn có nội dung', value: `${standardReady.value}/3`, note: 'Cơ bản · Trung bình · Cao cấp', icon: 'route', iconClass: 'bg-emerald-50 text-emerald-600' },
+  { feature: 'expert.learning_paths', label: 'Lộ trình riêng đang áp dụng', value: personalActive.value, note: 'Tối đa 3 lộ trình / học viên', icon: 'target', iconClass: 'bg-rose-50 text-rose-600' },
 ]
+  .map((stat) => ({ ...stat, state: featureStateOf(stat.feature) }))
+  .filter((stat) => stat.state !== 'off'))
 
-function openRoute(name, query) {
-  router.push({ name, query })
+const quickActions = computed(() => [
+  { feature: 'expert.content', label: 'Tạo chủ đề mới', description: 'Soạn nội dung học tập', icon: 'plus', route: 'ExpertTopics', query: { create: '1' } },
+  { feature: 'expert.content', label: 'Thêm từ vựng', description: 'Bổ sung từ mới vào chủ đề', icon: 'book', route: 'ExpertVocabulary', query: { create: '1' } },
+  { feature: 'expert.learning_paths', label: 'Xây dựng lộ trình', description: 'Sắp xếp các chủ đề học', icon: 'route', route: 'ExpertPaths', query: { create: '1' } },
+  { feature: 'expert.students', label: 'Xem tiến độ học viên', description: 'Theo dõi kết quả gần đây', icon: 'chart', route: 'ExpertProgress' },
+]
+  .map((action) => ({ ...action, state: featureStateOf(action.feature) }))
+  .filter((action) => action.state !== 'off'))
+
+function openRoute(action) {
+  if (action.state !== 'active') return
+  router.push({ name: action.route, query: action.query })
 }
 </script>
 
@@ -62,7 +73,7 @@ function openRoute(name, query) {
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <article v-for="stat in stats" :key="stat.label" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div class="flex items-start justify-between gap-3">
-          <div><p class="text-sm font-medium text-slate-500">{{ stat.label }}</p><p class="mt-3 text-3xl font-extrabold text-slate-800">{{ stat.value }}</p></div>
+          <div><p class="text-sm font-medium text-slate-500">{{ stat.label }}</p><p v-if="stat.state === 'maintenance'" class="mt-3 text-base font-bold text-amber-700">🛠 Đang bảo trì</p><p v-else class="mt-3 text-3xl font-extrabold text-slate-800">{{ stat.value }}</p></div>
           <span class="flex h-11 w-11 items-center justify-center rounded-xl" :class="stat.iconClass"><AdminIcon :name="stat.icon" /></span>
         </div>
         <p class="mt-3 text-xs text-slate-400">{{ stat.note }}</p>
@@ -70,6 +81,7 @@ function openRoute(name, query) {
     </div>
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]">
+      <FeatureGate feature="expert.students" title="Tiến độ học tập">
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div><h3 class="font-bold text-slate-800">Tiến độ học tập</h3><p class="mt-1 text-xs text-slate-400">Tỷ lệ hoàn thành trung bình theo tuần</p></div>
@@ -86,7 +98,9 @@ function openRoute(name, query) {
           </svg>
         </div>
       </article>
+      </FeatureGate>
 
+      <FeatureGate feature="expert.students" title="Kết quả luyện tập">
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div class="flex items-start justify-between"><div><h3 class="font-bold text-slate-800">Kết quả luyện tập</h3><p class="mt-1 text-xs text-slate-400">Điểm trung bình học viên</p></div><AdminIcon name="chart" class="text-blue-600" /></div>
         <div class="mt-7 flex items-center justify-center">
@@ -99,9 +113,11 @@ function openRoute(name, query) {
           <div class="flex items-center justify-between text-sm"><span class="flex items-center gap-2 text-slate-500"><i class="h-2.5 w-2.5 rounded-full bg-slate-200"></i>Từ vựng</span><strong class="text-slate-700">84 điểm</strong></div>
         </div>
       </article>
+      </FeatureGate>
     </div>
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
+      <FeatureGate feature="expert.students" title="Học viên của bạn">
       <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
           <div><h3 class="font-bold text-slate-800">Học viên của bạn</h3><p class="mt-1 text-xs text-slate-400">Xếp cấp, quản lý lộ trình riêng và xem tiến độ</p></div>
@@ -115,14 +131,24 @@ function openRoute(name, query) {
         </div>
         <div v-else class="px-6 py-10 text-center text-sm text-slate-500">Chưa có học viên được phân công.</div>
       </article>
+      </FeatureGate>
 
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div><h3 class="font-bold text-slate-800">Thao tác nhanh</h3><p class="mt-1 text-xs text-slate-400">Bắt đầu công việc thường dùng</p></div>
         <div class="mt-4 grid gap-2">
-          <button v-for="action in quickActions" :key="action.label" type="button" class="flex items-center gap-3 rounded-xl border border-slate-100 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50/50" @click="openRoute(action.route, action.query)">
+          <button
+            v-for="action in quickActions"
+            :key="action.label"
+            type="button"
+            class="flex items-center gap-3 rounded-xl border border-slate-100 p-3 text-left transition enabled:hover:border-blue-200 enabled:hover:bg-blue-50/50 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="action.state !== 'active'"
+            :title="action.state === 'maintenance' ? 'Chức năng đang bảo trì' : undefined"
+            @click="openRoute(action)"
+          >
             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><AdminIcon :name="action.icon" :size="18" /></span>
             <span class="min-w-0 flex-1"><strong class="block text-sm text-slate-700">{{ action.label }}</strong><small class="mt-0.5 block text-xs text-slate-400">{{ action.description }}</small></span>
-            <AdminIcon name="arrow" :size="16" class="text-slate-400" />
+            <span v-if="action.state === 'maintenance'" class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">Bảo trì</span>
+            <AdminIcon v-else name="arrow" :size="16" class="text-slate-400" />
           </button>
         </div>
       </article>
@@ -139,6 +165,7 @@ function openRoute(name, query) {
         </div>
       </article>
       <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <FeatureGate feature="expert.content" title="Chủ đề mới cập nhật">
         <div class="flex items-center justify-between gap-3"><div><h3 class="font-bold text-slate-800">Chủ đề mới cập nhật</h3><p class="mt-1 text-xs text-slate-400">Nội dung do bạn quản lý</p></div><RouterLink :to="{ name: 'ExpertTopics' }" class="text-xs font-semibold text-blue-600">Quản lý</RouterLink></div>
         <div class="mt-4 space-y-3">
           <div v-for="topic in expertData.topics.slice(0, 3)" :key="topic.id" class="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
@@ -147,7 +174,8 @@ function openRoute(name, query) {
             <span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-500">{{ topic.status }}</span>
           </div>
         </div>
-        <RouterLink :to="{ name: 'ExpertMessages' }" class="mt-4 flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+        </FeatureGate>
+        <RouterLink v-if="isFeatureActive('chat')" :to="{ name: 'ExpertMessages' }" class="mt-4 flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-50">
           <span class="flex items-center gap-2"><AdminIcon name="message" :size="17" />{{ chatStore.unreadTotal }} tin nhắn chưa đọc</span><AdminIcon name="arrow" :size="16" />
         </RouterLink>
       </article>
