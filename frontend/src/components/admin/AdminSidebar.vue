@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import AdminIcon from './AdminIcon.vue'
 import ChatUnreadBadge from '../chat/ChatUnreadBadge.vue'
 import logo from '../../assets/logo_project.png'
+import { useCurrentAccount } from '../../composable/useCurrentAccount'
 import { authStore } from '../../stores/authStore'
 import { adminLessonStore } from '../../stores/adminLessonStore'
 import { adminResourceStore } from '../../stores/adminResourceStore'
@@ -11,6 +12,9 @@ import { adminResourceStore } from '../../stores/adminResourceStore'
 defineProps({ mobileOpen: { type: Boolean, default: false } })
 const emit = defineEmits(['navigate', 'close'])
 const router = useRouter()
+// Tài khoản đang đăng nhập (tên, email, ảnh đại diện dùng chung với header).
+const { name: accountName, email: accountEmail, initials, avatarUrl, loadAvatar } = useCurrentAccount()
+loadAvatar()
 
 // Badge số mục chờ duyệt (bài học, học liệu): tải khi mở sidebar và làm mới mỗi 60s
 function refreshBadges() {
@@ -93,10 +97,13 @@ async function logout() {
 
     <div class="border-t border-slate-100 p-4">
       <div class="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
-        <div class="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-800">AD</div>
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amber-100 text-sm font-bold text-amber-800">
+          <img v-if="avatarUrl" :src="avatarUrl" :alt="`Ảnh đại diện ${accountName}`" class="h-full w-full object-cover" />
+          <span v-else>{{ initials }}</span>
+        </div>
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-bold text-slate-800">Admin KidSpeak</p>
-          <p class="truncate text-xs text-slate-500">admin@kidspeak.vn</p>
+          <p class="truncate text-sm font-bold text-slate-800" :title="accountName">{{ accountName }}</p>
+          <p class="truncate text-xs text-slate-500" :title="accountEmail">{{ accountEmail || 'Quản trị viên' }}</p>
         </div>
         <button type="button" class="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-red-600" title="Đăng xuất" aria-label="Đăng xuất" @click="logout"><AdminIcon name="logout" :size="18" /></button>
       </div>
