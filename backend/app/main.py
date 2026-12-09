@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse
 from app.config.config import settings
 from app.controller.auth_controller import auth_router
 from app.controller.change_password_controller import change_password_router
+from app.controller.forgot_password_controller import forgot_password_router
 from app.controller.lesson_controller import lesson_router
 from app.controller.media_controller import media_router
 from app.controller.expert_upgrade_controller import upgrade_router
@@ -145,6 +146,7 @@ async def handle_request_validation_error(
 
 app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(change_password_router, prefix=API_PREFIX)
+app.include_router(forgot_password_router, prefix=API_PREFIX)
 app.include_router(media_router, prefix=API_PREFIX)
 app.include_router(lesson_router, prefix=API_PREFIX)
 app.include_router(upgrade_router, prefix=API_PREFIX)

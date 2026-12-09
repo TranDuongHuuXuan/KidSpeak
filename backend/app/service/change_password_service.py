@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.config.config import settings
 from app.core.rate_limiter import RateLimiter
 from app.core.security import normalize_role_name
-from app.models.password_reset_code import PasswordResetCode
+from app.models.password_reset_code import PURPOSE_CHANGE, PasswordResetCode
 from app.models.user import User
 from app.service.change_password_emails import otp_email, password_changed_email
 from app.service.system_settings_service import system_settings_service
@@ -110,7 +110,11 @@ class ChangePasswordService:
     def _rows_in_window(db: Session, user_id: int, now: datetime) -> list[PasswordResetCode]:
         return (
             db.query(PasswordResetCode)
-            .filter(PasswordResetCode.user_id == user_id, PasswordResetCode.created_at > now - SEND_WINDOW)
+            .filter(
+                PasswordResetCode.user_id == user_id,
+                PasswordResetCode.purpose == PURPOSE_CHANGE,
+                PasswordResetCode.created_at > now - SEND_WINDOW,
+            )
             .order_by(PasswordResetCode.created_at.asc(), PasswordResetCode.id.asc())
             .all()
         )
@@ -119,6 +123,7 @@ class ChangePasswordService:
     def _active_code(db: Session, user_id: int, lock: bool = False) -> PasswordResetCode | None:
         query = db.query(PasswordResetCode).filter(
             PasswordResetCode.user_id == user_id,
+            PasswordResetCode.purpose == PURPOSE_CHANGE,
             PasswordResetCode.invalidated_at.is_(None),
         )
         if lock:
@@ -203,7 +208,11 @@ class ChangePasswordService:
         now = utcnow()
         latest = (
             db.query(PasswordResetCode)
-            .filter(PasswordResetCode.user_id == user.id, PasswordResetCode.created_at > now - PENDING_TTL)
+            .filter(
+                PasswordResetCode.user_id == user.id,
+                PasswordResetCode.purpose == PURPOSE_CHANGE,
+                PasswordResetCode.created_at > now - PENDING_TTL,
+            )
             .order_by(PasswordResetCode.created_at.desc(), PasswordResetCode.id.desc())
             .first()
         )
@@ -241,7 +250,11 @@ class ChangePasswordService:
         try:
             (
                 db.query(PasswordResetCode)
-                .filter(PasswordResetCode.user_id == user.id, PasswordResetCode.invalidated_at.is_(None))
+                .filter(
+                    PasswordResetCode.user_id == user.id,
+                    PasswordResetCode.purpose == PURPOSE_CHANGE,
+                    PasswordResetCode.invalidated_at.is_(None),
+                )
                 .update({PasswordResetCode.invalidated_at: now}, synchronize_session=False)
             )
             # Dọn dòng cũ hơn 1 ngày của tài khoản này.
@@ -252,6 +265,7 @@ class ChangePasswordService:
             )
             db.add(PasswordResetCode(
                 user_id=user.id,
+                purpose=PURPOSE_CHANGE,
                 code_hash=hash_code(user.id, code),
                 new_password_hash=new_password_hash,
                 expires_at=now + CODE_TTL,

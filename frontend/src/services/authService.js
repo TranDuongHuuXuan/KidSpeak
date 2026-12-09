@@ -74,6 +74,37 @@ export const authService = {
     return response.data
   },
 
+  // ── Quên mật khẩu (không cần đăng nhập) ────────────────────────────────
+  // Phản hồi như nhau dù email có tài khoản hay không: { email (đã che), expires_in, resend_after }.
+  async sendForgotPasswordCode(email) {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.FORGOT_PASSWORD_SEND_CODE, { email }, { skipAuth: true })
+    return response.data
+  },
+
+  /** Mã đúng → { reset_token, expires_in }: phiếu dùng một lần để đặt mật khẩu mới. */
+  async verifyForgotPasswordCode({ email, code }) {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.FORGOT_PASSWORD_VERIFY, { email, code }, { skipAuth: true })
+    return response.data
+  },
+
+  /**
+   * Đặt mật khẩu mới. Có access_token → lưu phiên (đăng nhập luôn), loggedIn = true;
+   * không có (vd. hệ thống đang bảo trì) → loggedIn = false kèm notice.
+   */
+  async resetForgottenPassword({ resetToken, newPassword, confirmPassword, remember = true }) {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.FORGOT_PASSWORD_RESET, {
+      reset_token: resetToken,
+      new_password: newPassword,
+      confirm_password: confirmPassword,
+    }, { skipAuth: true })
+    const result = response?.data || {}
+    if (result.access_token && result.user_principal) {
+      authStore.setSession(result.access_token, result.user_principal, remember)
+      return { ...result, loggedIn: true }
+    }
+    return { ...result, loggedIn: false }
+  },
+
   async register(payload) {
     return apiClient.post(
       API_ENDPOINTS.AUTH.REGISTER,
