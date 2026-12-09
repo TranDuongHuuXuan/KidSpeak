@@ -62,6 +62,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
     ]
 
     __prefix_paths = [
+        ("/guest/", ["GET", "POST"]),  # học thử cho khách
         ("/brands/logo/", ["GET"]),
         ("/products", ["GET"]),
         ("/brands", ["GET"]),

@@ -1,8 +1,11 @@
 <script setup>
+import { RouterLink } from 'vue-router'
+
 defineProps({
   words: { type: Array, required: true },
   currentIndex: { type: Number, required: true },
   practicedIds: { type: Array, required: true },
+  lockedCount: { type: Number, default: 0 },
 })
 
 const emit = defineEmits(['select', 'previous', 'next'])
@@ -50,12 +53,21 @@ const emit = defineEmits(['select', 'previous', 'next'])
         :aria-label="`${word.word}${practicedIds.includes(word.id) ? ', đã luyện' : ', chưa luyện'}`"
         @click="emit('select', index)"
       >
-        <img v-if="word.hasSpecificImage" :src="word.image" alt="" class="h-14 w-full object-contain sm:h-20" loading="lazy" />
+        <img v-if="word.images?.length" :src="word.images[0]" alt="" class="h-14 w-full object-contain sm:h-20" loading="lazy" />
         <span v-else class="px-1 text-center text-xs font-bold sm:text-sm">{{ word.word }}</span>
         <span v-if="practicedIds.includes(word.id)" class="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-feedback-success text-[10px] text-white" aria-label="Đã luyện">
           ✓
         </span>
       </button>
+      <RouterLink
+        v-if="lockedCount"
+        :to="{ name: 'Register' }"
+        class="flex min-h-16 flex-col items-center justify-center rounded-xl border border-dashed border-kids-cta/50 bg-kids-cta/5 px-1 text-center text-kids-text/70 transition hover:bg-kids-cta/10 sm:min-h-24"
+        :aria-label="`Còn ${lockedCount} từ, đăng ký để mở khóa`"
+      >
+        <span class="text-lg" aria-hidden="true">🔒</span>
+        <span class="text-[11px] font-bold">+{{ lockedCount }} từ</span>
+      </RouterLink>
     </div>
   </section>
 </template>

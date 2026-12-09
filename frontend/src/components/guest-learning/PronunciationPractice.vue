@@ -1,30 +1,54 @@
 <script setup>
+/**
+ * Luyện một chủ đề học thử: nghe mẫu (đọc thường / đánh vần) → ghép tiếng → ghi âm → AI chấm thật.
+ * Dùng lại các khối của màn hình học sinh (components/pronunciation). Kết quả không lưu trên máy chủ;
+ * điểm cao nhất mỗi từ + biên nhận được giữ trên trình duyệt để lưu vào tài khoản khi đăng ký.
+ */
 import { computed, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useAudioRecorder } from '../../composable/useAudioRecorder'
-import PronunciationGuide from './PronunciationGuide.vue'
-import PronunciationResult from './PronunciationResult.vue'
+import PronunciationFeedback from '../pronunciation/PronunciationFeedback.vue'
+import PronunciationResultPanel from '../pronunciation/PronunciationResultPanel.vue'
+import RecordingPanel from '../pronunciation/RecordingPanel.vue'
+import VocabularyInfo from '../pronunciation/VocabularyInfo.vue'
+import { scoreGuestWord } from '../../services/guestLearningService'
+import { getGuestWordProgress, recordGuestResult } from '../../services/guestProgress'
+import GuestSignupCta from './GuestSignupCta.vue'
+import SyllableBlocks from './SyllableBlocks.vue'
 import TopicHeader from './TopicHeader.vue'
 import WordNavigation from './WordNavigation.vue'
 
 const props = defineProps({
-  topic: {
-    type: Object,
-    required: true,
-  },
+  topic: { type: Object, required: true },
 })
 
 const currentIndex = ref(0)
 const result = ref(null)
-const practicedIds = ref(new Set())
+const scoring = ref(false)
+const scoreError = ref('')
+const quota = ref(props.topic.quota)
+const progressVersion = ref(0) // tăng sau mỗi lượt chấm để đọc lại tiến độ trên trình duyệt
+
 const currentWord = computed(() => props.topic.words[currentIndex.value])
-const practicedCount = computed(() => practicedIds.value.size)
+const practicedIds = computed(() => {
+  void progressVersion.value
+  return props.topic.words.filter((word) => getGuestWordProgress(word.vocabularyId)).map((word) => word.id)
+})
+const allPracticed = computed(() => props.topic.words.length > 0 && practicedIds.value.length === props.topic.words.length)
+const quotaExhausted = computed(() => quota.value && quota.value.remaining <= 0)
+const bestScore = computed(() => {
+  void progressVersion.value
+  return currentWord.value ? getGuestWordProgress(currentWord.value.vocabularyId)?.best ?? null : null
+})
+
 const {
   isRequesting,
   isRecording,
   isPlaying,
   duration,
+  audioBlob,
   hasRecording,
-  errorMessage,
+  errorMessage: recordingError,
   startRecording,
   stopRecording,
   playRecording,
@@ -33,169 +57,131 @@ const {
 
 watch(currentWord, () => {
   result.value = null
+  scoreError.value = ''
   resetRecording()
 })
 
-function formatDuration(seconds) {
-  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+async function confirmRecording() {
+  if (!currentWord.value || !hasRecording.value || isRecording.value || scoring.value) return
+  scoreError.value = ''
+  scoring.value = true
+  try {
+    const scored = await scoreGuestWord(currentWord.value.vocabularyId, audioBlob.value)
+    result.value = scored
+    quota.value = scored.quota
+    recordGuestResult({
+      lessonId: props.topic.id,
+      vocabularyId: currentWord.value.vocabularyId,
+      word: currentWord.value.word,
+      overall: scored.overall,
+      receipt: scored.receipt,
+    })
+    progressVersion.value += 1
+  } catch (error) {
+    console.error('Không thể chấm phát âm học thử.', error)
+    if (error?.code === 'GUEST_QUOTA_EXCEEDED') quota.value = { ...quota.value, remaining: 0 }
+    scoreError.value = error?.message || 'Chưa chấm được điểm. Bé thử lại nhé!'
+  } finally {
+    scoring.value = false
+  }
 }
 
-function evaluateRecording() {
-  if (!hasRecording.value) return
-  result.value = currentWord.value.mockScore
-  practicedIds.value = new Set(practicedIds.value).add(currentWord.value.id)
-}
-
-function retryWord() {
+function practiceAgain() {
   result.value = null
+  scoreError.value = ''
   resetRecording()
 }
 
-function nextWord() {
-  currentIndex.value = (currentIndex.value + 1) % props.topic.words.length
+function goTo(index) {
+  currentIndex.value = Math.min(Math.max(0, index), props.topic.words.length - 1)
 }
 </script>
 
 <template>
-  <div class="bg-kids-bg px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
-    <div class="mx-auto max-w-screen-2xl">
-      <TopicHeader
-        :topic="topic"
-        :current-index="currentIndex"
-        :total-words="topic.words.length"
-        :practiced-count="practicedCount"
-      />
+  <div>
+    <TopicHeader
+      :topic="topic"
+      :current-index="currentIndex"
+      :total-words="topic.words.length"
+      :practiced-count="practicedIds.length"
+    />
 
-      <div class="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]">
-        <section class="rounded-3xl border border-kids-text/10 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="practice-word">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-xs font-bold uppercase tracking-[0.12em] text-kids-secondary">Bé thử đọc từ này</p>
-            <span class="rounded-full px-3 py-1 text-xs font-bold" :class="isRecording ? 'bg-feedback-error/10 text-feedback-error' : 'bg-kids-bg text-kids-text/65'">
-              <span v-if="isRecording" class="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-feedback-error" aria-hidden="true"></span>
-              {{ isRecording ? 'Đang ghi âm' : hasRecording ? 'Đã có bản ghi' : 'Sẵn sàng luyện tập' }}
-            </span>
-          </div>
+    <div class="bg-kids-bg px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
+      <div class="mx-auto max-w-[1050px] space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-sm shadow-sm">
+          <span class="font-semibold text-kids-text/75">
+            🎤 Lượt chấm thử hôm nay:
+            <b class="text-kids-text">{{ quota?.remaining ?? 0 }}/{{ quota?.limit ?? 0 }}</b>
+          </span>
+          <span v-if="bestScore !== null" class="font-semibold text-kids-text/75">Điểm cao nhất từ này: <b class="text-kids-text">{{ bestScore }}</b></span>
+        </div>
 
-          <div class="mt-5 grid items-center gap-5 sm:grid-cols-[0.9fr_1.1fr]">
-            <div class="flex h-48 items-center justify-center rounded-2xl p-4 sm:h-56" :class="topic.colorClass">
-              <img :src="currentWord.image" :alt="currentWord.imageAlt" class="h-full w-full object-contain" />
-            </div>
-            <div class="text-center sm:text-left">
-              <p class="text-sm font-semibold text-kids-text/60">Từ vựng {{ String(currentIndex + 1).padStart(2, '0') }}</p>
-              <h2 id="practice-word" class="mt-2 text-5xl font-extrabold capitalize text-kids-text sm:text-6xl">{{ currentWord.word }}</h2>
-              <p class="mt-2 text-xs leading-5 text-kids-text/55">
-                Hình minh họa thuộc chủ đề {{ topic.title }}, không phải ảnh cụ thể của từ này.
-              </p>
-              <button
-                type="button"
-                disabled
-                class="mt-4 inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-xl border border-kids-text/10 px-4 text-sm font-semibold text-kids-text/55"
-                aria-label="Âm thanh mẫu đang được cập nhật"
-                title="Chưa có file âm thanh mẫu"
-              >
-                <svg viewBox="0 0 20 20" class="h-5 w-5 fill-none stroke-current" stroke-width="1.7" aria-hidden="true">
-                  <path d="M3 8v4h3l4 3V5L6 8H3Zm10-1a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                Âm thanh mẫu đang cập nhật
-              </button>
-            </div>
-          </div>
+        <VocabularyInfo v-if="currentWord" :word="currentWord" :topic-title="topic.title" />
+        <SyllableBlocks v-if="currentWord?.syllables.length" :syllables="currentWord.syllables" />
 
-          <div class="mt-6 rounded-2xl bg-kids-bg/70 p-4">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <p class="text-sm font-bold text-kids-text">Bé đọc từ “{{ currentWord.word }}”</p>
-                <p class="mt-1 text-xs text-kids-text/60">
-                  {{ isRecording ? 'Hãy đọc tự nhiên. Nhấn dừng khi bé đã đọc xong.' : 'Nhấn nút lớn để bắt đầu khi bé đã sẵn sàng.' }}
-                </p>
-              </div>
-              <span v-if="isRecording" class="font-mono text-lg font-bold tabular-nums text-feedback-error" aria-live="off">
-                {{ formatDuration(duration) }}
-              </span>
-              <span v-else-if="hasRecording" class="font-mono text-sm font-bold tabular-nums text-kids-text/65">
-                {{ formatDuration(duration) }}
-              </span>
-            </div>
+        <GuestSignupCta
+          v-if="quotaExhausted && !result"
+          title="Bé đã dùng hết lượt chấm thử hôm nay"
+          message="Đăng ký miễn phí để luyện và chấm điểm không giới hạn. Kết quả học thử sẽ được lưu vào tài khoản."
+        />
+        <RecordingPanel
+          v-else-if="currentWord"
+          :is-requesting="isRequesting"
+          :is-recording="isRecording"
+          :is-playing="isPlaying"
+          :has-recording="hasRecording"
+          :confirmed="Boolean(result)"
+          :scoring="scoring"
+          :duration="duration"
+          :error-message="recordingError || scoreError"
+          confirmed-message="Máy đã chấm xong! Điểm cao nhất được giữ trên trình duyệt này để lưu vào tài khoản khi bé đăng ký."
+          @start="startRecording"
+          @stop="stopRecording"
+          @play="playRecording"
+          @retake="practiceAgain"
+          @confirm="confirmRecording"
+        />
 
-            <div class="mt-4 flex flex-wrap gap-3">
-              <button
-                v-if="!isRecording"
-                type="button"
-                class="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-kids-cta px-5 text-base font-extrabold text-white shadow-sm transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-kids-cta/30 disabled:cursor-not-allowed disabled:opacity-70"
-                :disabled="isRequesting"
-                :aria-busy="isRequesting"
-                @click="startRecording"
-              >
-                <svg v-if="!isRequesting" viewBox="0 0 20 20" class="h-6 w-6 fill-current" aria-hidden="true">
-                  <path d="M10 13a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Zm5-3a1 1 0 1 1 2 0 7 7 0 0 1-6 6.93V19h3a1 1 0 1 1 0 2H6a1 1 0 1 1 0-2h3v-2.07A7 7 0 0 1 3 10a1 1 0 1 1 2 0 5 5 0 0 0 10 0Z" transform="translate(0 -1)" />
-                </svg>
-                {{ isRequesting ? 'Đang kết nối microphone...' : 'Bắt đầu ghi âm' }}
-              </button>
-              <button
-                v-else
-                type="button"
-                class="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-feedback-error px-5 text-base font-extrabold text-white shadow-sm transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-feedback-error/30"
-                @click="stopRecording"
-              >
-                <span class="h-4 w-4 rounded-sm bg-white" aria-hidden="true"></span>
-                Dừng ghi âm
-              </button>
-
-              <button
-                v-if="hasRecording && !isRecording"
-                type="button"
-                class="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-kids-text/15 bg-white px-5 text-sm font-bold text-kids-text transition hover:bg-kids-secondary/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-kids-secondary/30"
-                @click="playRecording"
-              >
-                {{ isPlaying ? 'Đang phát...' : 'Nghe lại' }}
-              </button>
-              <button
-                v-if="hasRecording && !isRecording"
-                type="button"
-                class="inline-flex min-h-14 items-center justify-center rounded-2xl border border-kids-text/15 bg-white px-5 text-sm font-bold text-kids-text transition hover:bg-kids-bg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-kids-secondary/30"
-                @click="retryWord"
-              >
-                Ghi âm lại
-              </button>
-            </div>
-
-            <p v-if="errorMessage" class="mt-3 rounded-xl bg-feedback-error/10 px-4 py-3 text-sm leading-6 text-feedback-error" role="alert">
-              {{ errorMessage }}
-            </p>
-
+        <template v-if="result">
+          <PronunciationResultPanel :result="result" />
+          <PronunciationFeedback :result="result" />
+          <div class="flex flex-wrap justify-center gap-3">
+            <button type="button" class="min-h-12 rounded-xl border border-kids-text/15 bg-white px-5 text-sm font-bold text-kids-text hover:bg-kids-bg" @click="practiceAgain">
+              Luyện lại từ này
+            </button>
             <button
+              v-if="currentIndex < topic.words.length - 1"
               type="button"
-              class="mt-4 min-h-12 w-full rounded-xl bg-kids-secondary px-5 text-sm font-extrabold text-kids-text transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-kids-secondary/40 disabled:cursor-not-allowed disabled:opacity-45"
-              :disabled="!hasRecording || isRecording || isRequesting"
-              @click="evaluateRecording"
+              class="min-h-12 rounded-xl bg-kids-secondary px-5 text-sm font-extrabold text-kids-text hover:brightness-95"
+              @click="goTo(currentIndex + 1)"
             >
-              Chấm điểm mô phỏng
+              Từ tiếp theo →
             </button>
           </div>
-        </section>
+        </template>
 
-        <PronunciationGuide :word="currentWord" />
-      </div>
-
-      <div class="mt-5">
-        <PronunciationResult
-          v-if="result !== null"
-          :score="result"
-          :word="currentWord.word"
-          @retry="retryWord"
-          @next="nextWord"
+        <GuestSignupCta
+          v-if="allPracticed"
+          :title="`Giỏi quá! Bé đã luyện hết ${topic.words.length} từ học thử của chủ đề này`"
+          :message="topic.lockedWordCount
+            ? `Đăng ký miễn phí để lưu kết quả và luyện thêm ${topic.lockedWordCount} từ còn lại cùng các chủ đề khác.`
+            : 'Đăng ký miễn phí để lưu kết quả và mở khóa các chủ đề khác.'"
         />
-      </div>
 
-      <div class="mt-5">
         <WordNavigation
           :words="topic.words"
           :current-index="currentIndex"
-          :practiced-ids="[...practicedIds]"
-          @select="currentIndex = $event"
-          @previous="currentIndex = Math.max(0, currentIndex - 1)"
-          @next="currentIndex = Math.min(topic.words.length - 1, currentIndex + 1)"
+          :practiced-ids="practicedIds"
+          :locked-count="topic.lockedWordCount"
+          @select="goTo"
+          @previous="goTo(currentIndex - 1)"
+          @next="goTo(currentIndex + 1)"
         />
+
+        <p class="pb-2 text-center text-[11px] text-kids-text/50">
+          Bản ghi chỉ được gửi tới máy chấm điểm rồi bỏ đi, không được lưu lại. Kết quả học thử được giữ trên trình duyệt này cho tới khi bé đăng ký.
+          <RouterLink :to="{ name: 'GuestLearning' }" class="font-semibold underline">Xem chủ đề khác</RouterLink>
+        </p>
       </div>
     </div>
   </div>

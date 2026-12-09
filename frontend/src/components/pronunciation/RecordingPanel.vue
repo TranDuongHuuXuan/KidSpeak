@@ -11,6 +11,7 @@ const props = defineProps({
   scoring: { type: Boolean, default: false },
   duration: { type: Number, default: 0 },
   errorMessage: { type: String, default: '' },
+  confirmedMessage: { type: String, default: 'Máy đã chấm xong. Điểm được lưu vào thành tích của con; bản ghi không được lưu lại.' },
 })
 
 const emit = defineEmits(['start', 'stop', 'play', 'retake', 'confirm'])
@@ -54,7 +55,7 @@ function formatDuration(seconds) {
     </div>
     <p v-if="errorMessage" class="mt-3 rounded-xl bg-rose-50 px-4 py-3 text-xs leading-5 text-rose-700" role="alert">{{ errorMessage }}</p>
     <p v-if="hasRecording && !confirmed && !scoring" class="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-800">Bản ghi đã sẵn sàng. Con nghe lại rồi bấm chấm điểm nhé.</p>
-    <p v-if="confirmed" class="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-800" role="status">Máy đã chấm xong. Điểm được lưu vào thành tích của con; bản ghi không được lưu lại.</p>
+    <p v-if="confirmed" class="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-800" role="status">{{ confirmedMessage }}</p>
     <button type="button" class="mt-4 min-h-12 w-full rounded-xl bg-kids-secondary/30 px-4 text-sm font-extrabold text-kids-text transition hover:bg-kids-secondary/50 disabled:cursor-not-allowed disabled:opacity-45" :disabled="!hasRecording || isRecording || isRequesting || confirmed || scoring" :aria-busy="scoring" @click="emit('confirm')">
       <span v-if="scoring" class="inline-flex items-center gap-2"><span class="h-4 w-4 animate-spin rounded-full border-2 border-kids-text/30 border-t-kids-text"></span>Máy đang nghe và chấm điểm…</span>
       <span v-else>Chấm điểm bản ghi</span>
