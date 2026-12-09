@@ -37,6 +37,7 @@ from app.models.student_topic_progress import StudentTopicProgress # noqa: F401
 from app.models.password_reset_code import PasswordResetCode     # noqa: F401
 from app.models.announcement import Announcement                 # noqa: F401
 from app.models.system_setting import SystemSetting              # noqa: F401
+from app.models.guest_learning_event import GuestLearningEvent  # noqa: F401
 from app.models import learning_path_hooks  # noqa: F401,E402  (đăng ký hook ORM)
 
 __all__ = [
@@ -76,4 +77,5 @@ __all__ = [
     "PasswordResetCode",
     "Announcement",
     "SystemSetting",
+    "GuestLearningEvent",
 ]

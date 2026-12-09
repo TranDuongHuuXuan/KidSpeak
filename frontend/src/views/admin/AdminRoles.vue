@@ -13,6 +13,7 @@ import { formatVietnamTime } from '../../services/adminSummaryService'
  */
 const ROLE_GROUPS = [
   { role: 'ALL', title: 'Dùng chung (học sinh & giáo viên)', icon: 'message', note: 'Admin vẫn xem được hộp thư; học sinh và giáo viên không nhắn được khi chức năng bị tắt hoặc bảo trì.' },
+  { role: 'GUEST', title: 'Khách (chưa đăng nhập)', icon: 'play', note: 'Trang học thử công khai. Cấu hình chủ đề, số từ và lượt chấm ở mục Admin › Học thử.' },
   { role: 'STUDENT', title: 'Học sinh', icon: 'education', note: 'Luôn bật: Tổng quan, Hồ sơ cá nhân' },
   { role: 'EXPERT', title: 'Giáo viên', icon: 'users', note: 'Luôn bật: Tổng quan, Hồ sơ cá nhân' },
 ]

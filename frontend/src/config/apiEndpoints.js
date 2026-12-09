@@ -32,4 +32,5 @@ export const API_ENDPOINTS = Object.freeze({
   ADMIN_RESOURCE_REQUESTS: '/admin/resource-requests',
   SYSTEM_STATUS: '/system/status',
   ADMIN_SETTINGS: '/admin/settings',
+  ADMIN_GUEST_LEARNING: '/admin/guest-learning',
 })

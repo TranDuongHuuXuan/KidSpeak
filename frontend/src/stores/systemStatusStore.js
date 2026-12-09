@@ -85,7 +85,8 @@ export const systemStatusStore = {
   featureState(key, role) {
     if (role === 'ADMIN') return FEATURE_STATES.ACTIVE
     const feature = state.features[key]
-    if (!feature || (role && feature.role && feature.role !== 'ALL' && feature.role !== role)) return FEATURE_STATES.ACTIVE
+    // GUEST (Học thử): trang công khai, áp dụng cho mọi người kể cả học sinh đã đăng nhập.
+    if (!feature || (role && feature.role && !['ALL', 'GUEST'].includes(feature.role) && feature.role !== role)) return FEATURE_STATES.ACTIVE
     return feature.state || FEATURE_STATES.ACTIVE
   },
 
