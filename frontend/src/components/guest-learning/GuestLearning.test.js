@@ -80,6 +80,28 @@ describe('Học thử cho khách', () => {
     expect(wrapper.text()).toContain('14/15')
   })
 
+  it('luyện xong mọi từ thì hiện phiếu tổng kết, bấm Luyện lại về đúng từ', async () => {
+    scoreGuestWord.mockResolvedValue({
+      overall: 45, label: 'Chấm bằng AI', classification: 'retry', transcription: 'mè', syllables: [],
+      components: [{ key: 'initial', score: 90 }, { key: 'final', score: 80 }, { key: 'tone', score: 20 }],
+      strengths: '', improvement: '', retryGuide: '', suggestion: '', receipt: 'bn', quota: { limit: 15, remaining: 14 },
+    })
+    const topic = { id: 1, slug: '1', title: 'Con vật', words: [word(10, 'mèo')], lockedWordCount: 0, quota: { limit: 15, remaining: 15 } }
+    const wrapper = mount(PronunciationPractice, { props: { topic }, global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('PHIẾU TỔNG KẾT')
+    await wrapper.findAll('button').find((b) => b.text().includes('Chấm điểm') || b.text().includes('chấm')).trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('PHIẾU TỔNG KẾT')
+    expect(wrapper.text()).toContain('Huy hiệu «Mầm non dũng cảm»')
+    expect(wrapper.text()).toContain('Luyện lại từ này')
+    expect(wrapper.text()).toContain('Thanh điệu là phần bé cần chú ý nhất')
+    await wrapper.get('button[aria-label="Luyện lại từ mèo"]').trigger('click')
+    await flushPromises()
+    // Về lại khung ghi âm của từ đó, kết quả cũ được ẩn đi
+    expect(wrapper.text()).not.toContain('Luyện lại từ này')
+  })
+
   it('hết lượt chấm thì mời đăng ký thay cho khung ghi âm', async () => {
     const topic = { id: 1, slug: '1', title: 'Con vật', words: [word(10, 'mèo')], lockedWordCount: 0, quota: { limit: 15, remaining: 0 } }
     const wrapper = mount(PronunciationPractice, { props: { topic }, global: { plugins: [router] } })

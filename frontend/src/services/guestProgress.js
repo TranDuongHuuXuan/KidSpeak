@@ -40,7 +40,16 @@ function write(data) {
   }
 }
 
-export function recordGuestResult({ lessonId, vocabularyId, word, overall, receipt }) {
+/** Điểm âm đầu / vần / thanh của lượt chấm: [{ key, score }] → { initial, final, tone }. */
+function partsFrom(components) {
+  const parts = {}
+  for (const item of components || []) {
+    if (['initial', 'final', 'tone'].includes(item?.key) && Number.isFinite(item.score)) parts[item.key] = item.score
+  }
+  return Object.keys(parts).length ? parts : null
+}
+
+export function recordGuestResult({ lessonId, vocabularyId, word, overall, receipt, components }) {
   const data = read()
   const key = String(vocabularyId)
   const current = data.words[key]
@@ -51,6 +60,7 @@ export function recordGuestResult({ lessonId, vocabularyId, word, overall, recei
     attempts: (current?.attempts || 0) + 1,
     best: better ? overall : current.best,
     receipt: better ? receipt : current.receipt,
+    parts: better ? partsFrom(components) : (current.parts || null),
     at: Date.now(),
   }
   write(data)
