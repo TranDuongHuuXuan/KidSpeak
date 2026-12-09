@@ -3,6 +3,8 @@
 GET  /guest/topics                          chủ đề học thử (mở / khóa) + lượt chấm còn lại
 GET  /guest/topics/{lesson_id}              từ vựng học thử của một chủ đề (ảnh, audio đọc thường & đánh vần)
 POST /guest/pronunciation/{vocab_id}/score  AI chấm bản ghi âm (không lưu), trả biên nhận đã ký
+GET  /guest/listen-choose                   trò «Nghe và chọn»: cặp từ dễ nhầm (n/l, s/x, tr/ch, hỏi/ngã)
+GET  /guest/listen-choose/audio/{word_key}  URL audio đọc mẫu của một từ trong trò chơi (tạo 1 lần, lưu MinIO)
 POST /student/guest-progress/import         (học sinh) lưu các biên nhận học thử vào tài khoản
 GET  /admin/guest-learning/lessons          (Admin) bài học chọn được làm chủ đề học thử
 GET  /admin/guest-learning/stats?days=30    (Admin) thống kê học thử & tỉ lệ khách đăng ký
@@ -10,7 +12,7 @@ GET  /admin/guest-learning/stats?days=30    (Admin) thống kê học thử & t�
 Các API /guest bỏ qua xác thực nên trạng thái chức năng «Học thử» (Hoạt động / Bảo trì / Tắt) và
 bảo trì toàn hệ thống được kiểm tra ngay tại đây, với vai trò GUEST.
 """
-from fastapi import APIRouter, Depends, File, Header, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Path, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -29,6 +31,7 @@ from app.schemas.guest_learning_schema import (
     GuestTopicList,
 )
 from app.service.guest_learning_service import GuestLearningError, guest_learning_service
+from app.service.listen_choose_service import ListenChooseError, listen_choose_service
 from app.service.system_settings_service import ROLE_GUEST, system_settings_service
 
 guest_learning_router = APIRouter(prefix="/guest", tags=["Guest learning"])
@@ -108,6 +111,29 @@ async def guest_score(
     except GuestLearningError as error:
         return _error(error)
     return DataResponse(data=result, message="Đã chấm phát âm.")
+
+
+@guest_learning_router.get("/listen-choose", summary="Trò «Nghe và chọn»: các cặp từ dễ nhầm")
+def guest_listen_choose(request: Request, db: Session = Depends(get_db)):
+    if (blocked := _blocked(request, db)) is not None:
+        return blocked
+    return DataResponse(data=listen_choose_service.game_data())
+
+
+@guest_learning_router.get("/listen-choose/audio/{word_key}", summary="URL audio đọc mẫu của một từ trong trò chơi")
+async def guest_listen_choose_audio(
+    request: Request, word_key: str = Path(..., max_length=40), db: Session = Depends(get_db),
+):
+    if (blocked := _blocked(request, db)) is not None:
+        return blocked
+    try:
+        url = await listen_choose_service.audio_url(word_key)
+    except ListenChooseError as error:
+        return JSONResponse(
+            status_code=error.status_code,
+            content={"success": False, "code": error.code, "message": error.message},
+        )
+    return DataResponse(data={"url": url})
 
 
 @guest_progress_router.post(

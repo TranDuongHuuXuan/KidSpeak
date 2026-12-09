@@ -22,6 +22,7 @@ export const API_ENDPOINTS = Object.freeze({
   STUDENT_PRONUNCIATION: '/student/pronunciation',
   GUEST_TOPICS: '/guest/topics',
   GUEST_PRONUNCIATION: '/guest/pronunciation',
+  GUEST_LISTEN_CHOOSE: '/guest/listen-choose',
   GUEST_PROGRESS_IMPORT: '/student/guest-progress/import',
   VOCABULARY: '/vocabularies',
   EXPERT_STUDENTS: '/expert/students',
