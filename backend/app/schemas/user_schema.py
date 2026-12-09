@@ -18,6 +18,8 @@ class UserSchema(BaseModel):
     specialty: Optional[str] = None
     bio: Optional[str] = None
     is_active: bool
+    # LOCAL (email + mật khẩu) | GOOGLE (đăng nhập bằng Google, không có mật khẩu)
+    auth_provider: str = "LOCAL"
     created_at: datetime
     updated_at: datetime
 

@@ -7,6 +7,7 @@ import { consumeFlashToast, setFlashToast } from '../services/flashToast'
 import { toast } from '../composable/useToast'
 import { formatMaintenanceUntil } from '../config/systemFeatures'
 import { systemStatusStore } from '../stores/systemStatusStore'
+import GoogleSignInButton from '../components/auth/GoogleSignInButton.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -66,6 +67,11 @@ function getLoginErrorMessage(error) {
     const until = formatMaintenanceUntil(error.data?.until)
     return until ? `${error.message} Dự kiến hoàn tất: ${until}.` : error.message
   }
+  // Mã lỗi có thông báo riêng từ máy chủ (tài khoản Google, email đã tồn tại, tạm dừng đăng ký...).
+  if (['GOOGLE_ACCOUNT', 'EMAIL_EXISTS', 'REGISTRATION_DISABLED', 'GOOGLE_EMAIL_NOT_VERIFIED',
+    'GOOGLE_TOKEN_INVALID', 'GOOGLE_LOGIN_NOT_CONFIGURED', 'TOO_MANY_REQUESTS'].includes(error?.code)) {
+    return error.message
+  }
   if (error?.status === 401 || error?.status === 400) {
     return 'Email hoặc mật khẩu không chính xác.'
   }
@@ -111,9 +117,39 @@ async function handleSubmit() {
   }
 }
 
-function handleGoogleLogin() {
-  // TODO: Replace this message with the Google OAuth flow when it is integrated.
-  errors.form = 'Đăng nhập bằng Google chưa được tích hợp.'
+function loginRedirectTarget() {
+  return typeof route.query.redirect === 'string'
+    && route.query.redirect.startsWith('/')
+    && !route.query.redirect.startsWith('//')
+    ? route.query.redirect
+    : authStore.dashboardName
+      ? { name: authStore.dashboardName }
+      : { name: 'Home' }
+}
+
+// Nút Google trả ID token → backend xác minh, đăng nhập (hoặc tạo tài khoản học sinh nếu email mới).
+async function handleGoogleCredential(credential) {
+  if (loading.value) return
+  errors.form = ''
+  loading.value = true
+  try {
+    const result = await authService.loginWithGoogle({ credential, remember: form.remember })
+    setFlashToast(result.created
+      ? 'Đã tạo tài khoản KidSpeak bằng Google. Chào mừng bạn!'
+      : 'Đăng nhập thành công! Chào mừng bạn quay trở lại KidSpeak.')
+    await router.replace(result.created ? { name: authStore.dashboardName || 'Home' } : loginRedirectTarget())
+  } catch (error) {
+    const message = getLoginErrorMessage(error)
+    errors.form = message
+    showLoginError(message)
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleGoogleError(message) {
+  errors.form = message
+  showLoginError(message)
 }
 
 function handleFacebookLogin() {
@@ -374,20 +410,13 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
                 <span class="h-px flex-1 bg-kids-text/15"></span>
               </div>
 
-              <div class="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  class="flex h-12 min-w-0 items-center justify-center gap-2 rounded-2xl border border-kids-text/15 bg-white px-3 text-sm font-semibold text-kids-text transition hover:bg-kids-secondary/10 active:scale-[0.98] focus-visible:ring-4 focus-visible:ring-kids-secondary/40"
-                  @click="handleGoogleLogin"    
-                >
-                  <svg viewBox="0 0 48 48" class="h-5 w-5 shrink-0" aria-hidden="true">
-                    <path fill="#4285F4" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 32 14.8l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.4-.4-3.5Z" />
-                    <path fill="#34A853" d="M6.3 14.7 13 19.6A12 12 0 0 1 32 14.8l5.7-5.7A20 20 0 0 0 4.5 12.3l1.8 2.4Z" />
-                    <path fill="#FBBC05" d="M4.5 35.7 11 30.8A12 12 0 0 1 11 17.2l-6.5-4.9a20 20 0 0 0 0 23.4Z" />
-                    <path fill="#EA4335" d="M24 44c5.4 0 10-1.8 13.3-4.9l-6.5-5a12 12 0 0 1-19.8-3.3l-6.5 4.9A20 20 0 0 0 24 44Z" />
-                  </svg>
-                  <span class="truncate">Google</span>
-                </button>
+              <div class="grid gap-3">
+                <GoogleSignInButton
+                  text="signin_with"
+                  :disabled="loading"
+                  @credential="handleGoogleCredential"
+                  @error="handleGoogleError"
+                />
 
                 <button
                   type="button"

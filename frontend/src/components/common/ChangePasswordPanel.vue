@@ -16,7 +16,9 @@ const router = useRouter()
 const OTP_LENGTH = 6
 
 const step = ref('password') // 'password' | 'otp'
-const loadingStatus = ref(true)
+// Tài khoản tạo bằng Google không có mật khẩu → khóa đổi / tạo mật khẩu (máy chủ cũng chặn).
+const locked = ref(authStore.user?.auth_provider === 'GOOGLE')
+const loadingStatus = ref(!locked.value)
 const busy = ref(false)
 const form = ref({ current: '', next: '', confirm: '' })
 const show = ref({ current: false, next: false, confirm: false })
@@ -161,9 +163,14 @@ function backToPassword() {
 }
 
 onMounted(async () => {
+  if (locked.value) return
   timer = window.setInterval(() => { now.value = Date.now() }, 1000)
   try {
     const status = await authService.getChangePasswordStatus()
+    if (status?.locked) {
+      locked.value = true
+      return
+    }
     applyStatus(status)
     // Đang có yêu cầu chờ xác nhận (ví dụ vừa tải lại trang) → mở thẳng bước nhập mã.
     if (status?.pending) step.value = 'otp'
@@ -174,12 +181,25 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => window.clearInterval(timer))
+onBeforeUnmount(() => { if (timer) window.clearInterval(timer) })
 </script>
 
 <template>
   <div class="mt-4">
     <p v-if="loadingStatus" class="text-[10px] text-slate-500" role="status">Đang tải…</p>
+
+    <div v-else-if="locked" class="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3" role="status" data-test="password-locked">
+      <svg viewBox="0 0 48 48" class="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true">
+        <path fill="#4285F4" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 32 14.8l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.4-.4-3.5Z" />
+        <path fill="#34A853" d="M6.3 14.7 13 19.6A12 12 0 0 1 32 14.8l5.7-5.7A20 20 0 0 0 4.5 12.3l1.8 2.4Z" />
+        <path fill="#FBBC05" d="M4.5 35.7 11 30.8A12 12 0 0 1 11 17.2l-6.5-4.9a20 20 0 0 0 0 23.4Z" />
+        <path fill="#EA4335" d="M24 44c5.4 0 10-1.8 13.3-4.9l-6.5-5a12 12 0 0 1-19.8-3.3l-6.5 4.9A20 20 0 0 0 24 44Z" />
+      </svg>
+      <p class="text-xs leading-5 text-slate-600">
+        Tài khoản của bạn đăng nhập bằng <b>Google</b> nên không dùng mật khẩu KidSpeak.
+        Chức năng đổi / tạo mật khẩu không áp dụng — hãy quản lý bảo mật trong tài khoản Google của bạn.
+      </p>
+    </div>
 
     <!-- Bước 1: nhập mật khẩu -->
     <form v-else-if="step === 'password'" class="space-y-3" novalidate @submit.prevent.stop="sendCode">

@@ -24,6 +24,10 @@ class InactiveAccountError(Exception):
     """Raised when an account has no supported role."""
 
 
+class GoogleAccountPasswordLoginError(Exception):
+    """Raised when a Google-only account (no password) tries to log in with a password."""
+
+
 class AccountDisabledError(Exception):
     """Raised when valid credentials belong to a disabled account."""
 
@@ -108,6 +112,10 @@ class AuthService:
 
         if not existing_user:
             raise InvalidCredentialsError
+
+        if not existing_user.password:
+            # Tài khoản tạo bằng Google không có mật khẩu.
+            raise GoogleAccountPasswordLoginError
 
         if not verify_password(data.password, existing_user.password):
             raise InvalidCredentialsError

@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     smtp_port: int = Field(default=587, alias="SMTP_PORT")
     smtp_timeout_seconds: float = Field(default=20.0, alias="SMTP_TIMEOUT_SECONDS")
 
+    # Đăng nhập bằng Google (Google Identity Services): chỉ cần Client ID, KHÔNG dùng Client Secret.
+    # Trống → tắt đăng nhập Google (API trả GOOGLE_LOGIN_NOT_CONFIGURED).
+    google_client_id: str = Field(default="", alias="GOOGLE_CLIENT_ID")
+
     # Lộ trình học tập (thang điểm 0–100)
     # Điểm trung bình lộ trình tối thiểu để tự động lên cấp.
     level_up_min_avg_score: float = Field(default=70.0, alias="LEVEL_UP_MIN_AVG_SCORE")

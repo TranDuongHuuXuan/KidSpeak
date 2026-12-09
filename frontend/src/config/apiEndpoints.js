@@ -1,6 +1,7 @@
 export const API_ENDPOINTS = Object.freeze({
   AUTH: Object.freeze({
     LOGIN: '/auth/login',
+    GOOGLE: '/auth/google',
     REGISTER: '/auth/register',
     ME: '/auth/me',
     CHANGE_PASSWORD: '/auth/change-password',
