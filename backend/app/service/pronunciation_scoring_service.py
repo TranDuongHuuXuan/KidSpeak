@@ -214,6 +214,45 @@ def _feedback(syllables: list[dict], heard_nothing: bool) -> dict[str, str]:
     }
 
 
+def validate_recording(content_type: str, data: bytes) -> None:
+    """Kiểm tra bản ghi trước khi gửi AI (dùng chung cho học sinh và khách học thử)."""
+    if not data:
+        raise PronunciationError("Chưa có bản ghi âm.", 400)
+    if len(data) > settings.practice_recording_max_bytes:
+        raise PronunciationError("Bản ghi âm quá dài, con đọc ngắn gọn thôi nhé.", 413)
+    if content_type and not (content_type.startswith("audio/") or content_type.startswith("video/webm")
+                             or content_type == "application/octet-stream"):
+        raise PronunciationError("File gửi lên không phải bản ghi âm.", 415)
+
+
+COMPONENT_LABELS = {"initial": "Âm đầu", "final": "Phần vần", "tone": "Thanh điệu"}
+
+
+def interpret_ai_result(ai: dict) -> dict:
+    """Đổi phản hồi của AI service thành kết quả hiển thị (điểm, âm đầu / vần / thanh, nhận xét).
+
+    Khóa "parts" chứa điểm thành phần thô (để lưu DB); bên gọi tự bỏ đi trước khi trả về client.
+    """
+    syllables = _syllables(ai)
+    heard_nothing = not (ai.get("van_ban_nhan_dien") or "").strip()
+    overall = int(max(0, min(100, round(float(ai.get("diem", 0))))))
+    parts = _component_scores(syllables) if not heard_nothing else {"initial": 0, "final": 0, "tone": 0}
+    return {
+        "overall": overall,
+        "label": "Chấm bằng AI",
+        "classification": _classification(overall, heard_nothing),
+        "components": [
+            {"key": key, "label": COMPONENT_LABELS[key], "score": value}
+            for key, value in parts.items() if value is not None
+        ],
+        "transcription": (ai.get("van_ban_nhan_dien") or "").strip(),
+        "confidence": float(ai.get("diem_tin_cay") or 0.0),
+        "syllables": syllables,
+        **_feedback(syllables, heard_nothing),
+        "parts": parts,
+    }
+
+
 class PronunciationScoringService:
     def __init__(self, ai_client: AIScoringClient | None = None, progress=learning_path_progress_service):
         self.ai_client = ai_client or AIScoringClient()
@@ -243,43 +282,15 @@ class PronunciationScoringService:
         self, db: Session, student: User, vocabulary_id: int, filename: str, content_type: str, data: bytes,
     ) -> dict:
         vocab = self._open_vocabulary(db, vocabulary_id)
-        if not data:
-            raise PronunciationError("Chưa có bản ghi âm.", 400)
-        if len(data) > settings.practice_recording_max_bytes:
-            raise PronunciationError("Bản ghi âm quá dài, con đọc ngắn gọn thôi nhé.", 413)
-        if content_type and not (content_type.startswith("audio/") or content_type.startswith("video/webm")
-                                 or content_type == "application/octet-stream"):
-            raise PronunciationError("File gửi lên không phải bản ghi âm.", 415)
 
+        validate_recording(content_type, data)
         ai = await self.ai_client.score(vocab.word, filename, content_type, data)
+        result = interpret_ai_result(ai)
+        parts = result.pop("parts")
 
-        syllables = _syllables(ai)
-        heard_nothing = not (ai.get("van_ban_nhan_dien") or "").strip()
-        overall = int(max(0, min(100, round(float(ai.get("diem", 0))))))
-        parts = _component_scores(syllables) if not heard_nothing else {"initial": 0, "final": 0, "tone": 0}
-
-        detail = self._save_attempt(db, student, vocab, ai, overall, parts)
+        detail = self._save_attempt(db, student, vocab, ai, result["overall"], parts)
         stats = self.word_stats(db, student, vocab.id)
-
-        labels = {"initial": "Âm đầu", "final": "Phần vần", "tone": "Thanh điệu"}
-        components = [
-            {"key": key, "label": labels[key], "score": value}
-            for key, value in parts.items() if value is not None
-        ]
-        return {
-            "practice_id": detail.id,
-            "vocabulary_id": vocab.id,
-            "word": vocab.word,
-            "overall": overall,
-            "label": "Chấm bằng AI",
-            "classification": _classification(overall, heard_nothing),
-            "components": components,
-            "transcription": (ai.get("van_ban_nhan_dien") or "").strip(),
-            "confidence": float(ai.get("diem_tin_cay") or 0.0),
-            "syllables": syllables,
-            **_feedback(syllables, heard_nothing),
-            "stats": stats,
-        }
+        return {"practice_id": detail.id, "vocabulary_id": vocab.id, "word": vocab.word, **result, "stats": stats}
 
     def _save_attempt(self, db: Session, student: User, vocab: Vocabulary, ai: dict,
                       overall: int, parts: dict[str, int | None]) -> PracticeDetail:

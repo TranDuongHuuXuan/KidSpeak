@@ -47,6 +47,17 @@ class RateLimiter:
                 return max(0.001, hits[0] + self.window - now)
             return None
 
+    def remaining(self, key: str) -> int:
+        """Số lượt còn lại trong cửa sổ hiện tại (không ghi nhận lượt)."""
+        now = self._clock()
+        with self._lock:
+            hits = self._hits.get(key)
+            if not hits:
+                return self.limit
+            while hits and hits[0] <= now - self.window:
+                hits.popleft()
+            return max(0, self.limit - len(hits))
+
     def forget(self, key: str) -> None:
         with self._lock:
             self._hits.pop(key, None)

@@ -13,6 +13,7 @@ import { featureStateOf } from '../composable/useFeatureState'
 useChatConnection()
 import { consumeFlashToast } from '../services/flashToast'
 import { toast } from '../composable/useToast'
+import { importGuestProgressIfAny } from '../services/guestProgress'
 
 const route = useRoute()
 const mobileOpen = ref(false)
@@ -27,6 +28,12 @@ onMounted(() => {
   document.documentElement.setAttribute('data-theme', 'student')
   const message = consumeFlashToast()
   if (message) toast.success(message)
+  // Kết quả học thử lúc chưa có tài khoản → lưu vào tài khoản học sinh vừa đăng nhập / đăng ký.
+  void importGuestProgressIfAny().then((result) => {
+    if (result?.imported) {
+      toast.success('Đã lưu kết quả học thử', `${result.imported} từ bé luyện lúc học thử đã được lưu vào tài khoản.`)
+    }
+  })
 })
 
 onUnmounted(() => {

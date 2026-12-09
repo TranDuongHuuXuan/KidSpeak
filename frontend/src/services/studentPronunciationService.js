@@ -43,7 +43,7 @@ export async function scorePronunciation(vocabularyId, blob) {
   form.append('file', blob, recordingFileName(blob))
   const response = await apiClient.post(`${BASE}/${vocabularyId}/score`, form, { timeout: SCORING_TIMEOUT_MS })
   const data = response.data
-  return { ...data, stats: mapStats(data.stats) }
+  return { ...data, retryGuide: data.retry_guide, stats: mapStats(data.stats) }
 }
 
 /** Thống kê các lượt luyện của học sinh trên một từ (lấy từ hệ thống, không còn lưu trình duyệt). */
