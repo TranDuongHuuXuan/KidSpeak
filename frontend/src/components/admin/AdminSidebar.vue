@@ -73,7 +73,7 @@ async function logout() {
       <button type="button" class="ml-auto rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Đóng menu" @click="emit('close')"><AdminIcon name="close" /></button>
     </div>
 
-    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Điều hướng quản trị">
+    <nav class="relative flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Điều hướng quản trị">
       <p class="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Quản trị hệ thống</p>
       <RouterLink
         v-for="link in links"

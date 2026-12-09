@@ -12,8 +12,10 @@ vi.mock('../../composable/useCurrentAccount', () => ({
   }),
 }))
 vi.mock('../../services/adminSummaryService', () => ({ fetchAdminPendingCounts: vi.fn() }))
+vi.mock('../../stores/authStore', () => ({ authStore: { logout: vi.fn() } }))
 
 const { fetchAdminPendingCounts } = await import('../../services/adminSummaryService')
+const { authStore } = await import('../../stores/authStore')
 const AdminHeader = (await import('./AdminHeader.vue')).default
 
 enableAutoUnmount(afterEach)
@@ -74,5 +76,19 @@ describe('AdminHeader', () => {
     route.fullPath = '/admin/lessons'
     await flushPromises()
     expect(fetchAdminPendingCounts).toHaveBeenCalledTimes(2)
+  })
+
+  it('nút Đăng xuất hỏi xác nhận rồi về trang chủ', async () => {
+    fetchAdminPendingCounts.mockResolvedValue(counts)
+    const wrapper = mountHeader()
+    await flushPromises()
+    authStore.logout.mockResolvedValueOnce(false)
+    await wrapper.get('button[aria-label="Đăng xuất"]').trigger('click')
+    await flushPromises()
+    expect(push).not.toHaveBeenCalled()
+    authStore.logout.mockResolvedValueOnce(true)
+    await wrapper.get('button[aria-label="Đăng xuất"]').trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith({ name: 'Home' })
   })
 })

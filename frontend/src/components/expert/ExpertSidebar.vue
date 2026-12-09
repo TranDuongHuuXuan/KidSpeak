@@ -87,7 +87,7 @@ async function logout() {
     </div>
     <button v-if="collapsed" type="button" class="hidden self-center rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:block" aria-label="Mở rộng menu" title="Mở rộng menu" @click="emit('toggle-collapse')"><AdminIcon name="expand" /></button>
 
-    <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Điều hướng giảng viên">
+    <nav class="relative flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Điều hướng giảng viên">
       <section v-for="group in groups" :key="group.title">
         <p v-if="!collapsed" class="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{{ group.title }}</p>
         <div class="space-y-1">

@@ -53,7 +53,9 @@ onUnmounted(() => {
     <main class="flex min-w-0 flex-1 flex-col overflow-hidden">
       <StudentHeader :title="title" @toggle-menu="mobileOpen = !mobileOpen" />
       <SystemBanner />
-      <div class="min-h-0 flex-1 overflow-y-auto">
+      <!-- relative: chứa các phần tử absolute (vd. input sr-only) trong vùng cuộn; thiếu nó chúng làm trang dài ra,
+           cả khung bị cuộn theo cửa sổ và sidebar trôi mất. -->
+      <div class="relative min-h-0 flex-1 overflow-y-auto">
         <!-- Chức năng đang bảo trì: giữ sidebar + header, thay nội dung trang bằng thông báo bảo trì. -->
         <FeatureMaintenancePanel v-if="maintenanceFeature" :feature="maintenanceFeature" theme="student" />
         <RouterView v-else />

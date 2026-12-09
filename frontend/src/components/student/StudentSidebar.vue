@@ -85,7 +85,7 @@ async function logout() {
       </button>
     </div>
 
-    <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Điều hướng học sinh">
+    <nav class="relative flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Điều hướng học sinh">
       <section v-for="group in groups" :key="group.title">
         <p v-if="!collapsed" class="px-3 pb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">{{ group.title }}</p>
         <div class="space-y-1">
