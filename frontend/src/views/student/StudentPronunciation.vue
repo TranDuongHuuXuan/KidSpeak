@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
+import PracticeAttachments from '../../components/pronunciation/PracticeAttachments.vue'
 import PracticeNavigation from '../../components/pronunciation/PracticeNavigation.vue'
 import PracticeStatistics from '../../components/pronunciation/PracticeStatistics.vue'
 import PronunciationFeedback from '../../components/pronunciation/PronunciationFeedback.vue'
@@ -13,6 +14,7 @@ import { useAudioRecorder } from '../../composable/useAudioRecorder'
 import { saveCurrentWord } from '../../services/studentProgressService'
 import { EMPTY_PRACTICE_STATS, getPracticeStatistics, scorePronunciation } from '../../services/studentPronunciationService'
 import { getStudentTopicBySlug } from '../../services/studentTopicService'
+import { fetchLessonResources, wordResources } from '../../services/studentLessonResourceService'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +26,13 @@ const scoring = ref(false)
 const loading = ref(true)
 const errorMessage = ref('')
 const resultError = ref('')
+// Tài liệu đính kèm: tải một lần cho mỗi chủ đề, đổi từ chỉ lọc lại phía trình duyệt.
+const resources = ref([])
+const resourcesLoading = ref(false)
+const resourcesError = ref('')
+let resourcesLessonId = null
+// Trang luyện một từ chỉ hiện tài liệu giảng viên đính vào chính từ đó.
+const currentWordResources = computed(() => (word.value ? wordResources(resources.value, word.value.id) : []))
 const {
   isRequesting,
   isRecording,
@@ -65,12 +74,34 @@ async function loadWord() {
     }
     saveCurrentWord(topic.value.slug, word.value.id, topic.value.words.length)
     loadStats()
+    if (resourcesLessonId !== topic.value.slug) loadResources()
   } catch (error) {
     console.error('Không thể tải bài luyện phát âm.', error)
     word.value = null
     errorMessage.value = 'Chưa tải được bài luyện. Con thử lại nhé!'
   } finally {
     loading.value = false
+  }
+}
+
+async function loadResources() {
+  const lessonId = topic.value?.slug
+  if (!lessonId) return
+  resourcesLessonId = lessonId
+  resourcesLoading.value = true
+  resourcesError.value = ''
+  try {
+    const items = await fetchLessonResources(lessonId)
+    if (resourcesLessonId === lessonId) resources.value = items
+  } catch (error) {
+    console.error('Không thể tải tài liệu đính kèm.', error)
+    if (resourcesLessonId === lessonId) {
+      resources.value = []
+      resourcesError.value = 'Chưa tải được tài liệu đính kèm.'
+      resourcesLessonId = null
+    }
+  } finally {
+    if (resourcesLessonId === lessonId || resourcesLessonId === null) resourcesLoading.value = false
   }
 }
 
@@ -199,6 +230,14 @@ onUnmounted(() => window.speechSynthesis?.cancel())
         <p class="mt-2 text-xs leading-5 text-slate-500">Nhận xét và cách sửa sẽ hiện sau khi máy chấm xong bản ghi của con.</p>
       </section>
 
+      <PracticeAttachments
+        :items="currentWordResources"
+        :title="`Tài liệu của từ «${word.word}»`"
+        :loading="resourcesLoading"
+        :error="resourcesError"
+        hide-when-empty
+        @retry="loadResources"
+      />
       <PracticeStatistics :stats="practiceStats" />
       <PracticeNavigation
         :topic-slug="topic.slug"

@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import StudentVocabularyCard from '../../components/student/StudentVocabularyCard.vue'
+import PracticeAttachments from '../../components/pronunciation/PracticeAttachments.vue'
+import { fetchLessonResources, topicResources, wordResources } from '../../services/studentLessonResourceService'
 import { toggleTopicFlag } from '../../services/studentProgressService'
 import { getStudentTopicBySlug } from '../../services/studentTopicService'
 
@@ -12,6 +14,15 @@ const topic = ref(null)
 const loading = ref(true)
 const errorMessage = ref('')
 const updateError = ref('')
+// Tài liệu đính kèm: của chủ đề / bài học hiện thành mục riêng, của từ vựng hiện trong thẻ từ đó.
+const resources = ref([])
+const resourcesLoading = ref(false)
+const resourcesError = ref('')
+const topicAttachments = computed(() => topicResources(resources.value))
+// Tính một lần cho mỗi từ (mảng giữ nguyên giữa các lần vẽ lại → trình phát đang mở không bị đóng).
+const wordAttachments = computed(() => Object.fromEntries(
+  (topic.value?.words || []).map((word) => [word.id, wordResources(resources.value, word.id)]),
+))
 const topicProgress = computed(() => topic.value?.progress || null)
 // Từ tiếp theo: từ đầu tiên chưa hoàn thành; xong hết thì ôn lại từ đầu.
 const nextWord = computed(() => topic.value?.words.find((word) => !word.completed) || topic.value?.words[0] || null)
@@ -22,11 +33,29 @@ async function loadTopic() {
   try {
     topic.value = await getStudentTopicBySlug(route.params.topicSlug)
     if (!topic.value) errorMessage.value = 'Không tìm thấy chủ đề hoặc chủ đề chưa được mở.'
+    else loadResources()
   } catch (error) {
     console.error('Không thể tải chi tiết chủ đề.', error)
     errorMessage.value = 'Chưa tải được chủ đề. Con thử lại nhé!'
   } finally {
     loading.value = false
+  }
+}
+
+async function loadResources() {
+  const lessonId = topic.value?.slug
+  if (!lessonId) return
+  resourcesLoading.value = true
+  resourcesError.value = ''
+  try {
+    const items = await fetchLessonResources(lessonId)
+    if (topic.value?.slug === lessonId) resources.value = items
+  } catch (error) {
+    console.error('Không thể tải tài liệu đính kèm.', error)
+    resources.value = []
+    resourcesError.value = 'Chưa tải được tài liệu đính kèm.'
+  } finally {
+    resourcesLoading.value = false
   }
 }
 
@@ -83,10 +112,20 @@ watch(() => route.params.topicSlug, loadTopic, { immediate: true })
         </div>
       </article>
 
+      <PracticeAttachments
+        :items="topicAttachments"
+        eyebrow="Giáo viên gửi kèm"
+        title="Tài liệu đính kèm của chủ đề"
+        empty-text="Giáo viên chưa đính kèm tài liệu nào cho chủ đề này."
+        :loading="resourcesLoading"
+        :error="resourcesError"
+        @retry="loadResources"
+      />
+
       <section aria-labelledby="vocabulary-heading">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-wider text-sky-700">Học từng từ một</p><h3 id="vocabulary-heading" class="mt-1 text-xl font-extrabold text-kids-text">Từ vựng trong chủ đề</h3></div><span class="text-xs text-slate-400">{{ topic.words.length }} từ</span></div>
         <div v-if="topic.words.length" class="space-y-3">
-          <StudentVocabularyCard v-for="(word, index) in topic.words" :key="word.id" :word="word" :number="index + 1" :completed="word.completed" :score="word.lastScore" @practice="startLearning" />
+          <StudentVocabularyCard v-for="(word, index) in topic.words" :key="word.id" :word="word" :number="index + 1" :completed="word.completed" :score="word.lastScore" :attachments="wordAttachments[word.id]" @practice="startLearning" />
         </div>
         <div v-else class="rounded-2xl border border-dashed border-amber-200 bg-white p-8 text-center text-sm text-slate-500">Chủ đề chưa có từ vựng. Con quay lại sau nhé!</div>
       </section>

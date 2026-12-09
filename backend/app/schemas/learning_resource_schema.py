@@ -42,7 +42,8 @@ class LearningResourceTypeCount(BaseModel):
 
 
 class AttachRequest(BaseModel):
-    target_type: Literal["CATEGORY", "VOCABULARY"]
+    # Đi theo cây nội dung: chủ đề → bài học → từ vựng; đính kèm được ở bất kỳ cấp nào.
+    target_type: Literal["CATEGORY", "LESSON", "VOCABULARY"]
     target_id: int = Field(ge=1)
 
 

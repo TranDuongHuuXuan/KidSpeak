@@ -7,12 +7,18 @@ from app.core.security import require_roles
 from app.models.user import User
 from app.schemas.base_schema import DataResponse, PaginationInfo
 from app.schemas.lesson_schema import LessonLevel, LessonResponse
-from app.schemas.student_lesson_schema import PracticeAttempt, StudentLessonDetail, StudentLessonProgress
+from app.schemas.student_lesson_schema import (
+    PracticeAttempt,
+    StudentLessonDetail,
+    StudentLessonProgress,
+    StudentLessonResource,
+)
 from app.service.lesson_service import lesson_service
 from app.service.student_lesson_progress_service import (
     StudentLessonNotFoundError,
     student_lesson_progress_service as progress_service,
 )
+from app.service.student_lesson_resource_service import student_lesson_resource_service
 
 student_only = require_roles("STUDENT")
 
@@ -75,5 +81,17 @@ def practice_history(
 def lesson_detail(lesson_id: int, db: Session = Depends(get_db), current_user: User = Depends(student_only)):
     try:
         return DataResponse(data=progress_service.lesson_detail(db, current_user, lesson_id))
+    except StudentLessonNotFoundError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
+@student_lesson_router.get(
+    "/{lesson_id}/resources",
+    response_model=DataResponse[list[StudentLessonResource]],
+    summary="Tài liệu đính kèm đã duyệt của bài (chủ đề, bài học, từng từ vựng) kèm URL xem / tải về",
+)
+def lesson_resources(lesson_id: int, db: Session = Depends(get_db)):
+    try:
+        return DataResponse(data=student_lesson_resource_service.lesson_resources(db, lesson_id))
     except StudentLessonNotFoundError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error

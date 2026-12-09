@@ -12,6 +12,7 @@ from app.models.learning_resource import LearningResource
 from app.models.resource_usage import (
     TARGET_CATEGORY,
     TARGET_LESSON,
+    TARGET_VOCABULARY,
     USAGE_APPROVED,
     USAGE_PENDING,
     USAGE_REJECTED,
@@ -38,6 +39,12 @@ from app.service.learning_resource_file import (
 from app.service.media_storage_service import MediaStorageError, media_storage_service
 
 logger = logging.getLogger(__name__)
+
+_TARGET_NOT_FOUND = {
+    TARGET_CATEGORY: "Không tìm thấy chủ đề.",
+    TARGET_LESSON: "Không tìm thấy bài học.",
+    TARGET_VOCABULARY: "Không tìm thấy từ vựng.",
+}
 
 
 class LearningResourceError(Exception):
@@ -261,10 +268,14 @@ class LearningResourceService:
         return [LearningResourceTypeCount(resource_type=t, count=counts.get(t, 0)) for t in RESOURCE_TYPES]
 
     # ── Đính kèm vào chủ đề / từ vựng (tạo yêu cầu duyệt) ────────────────────
-    def vocabulary_options(self, db: Session, user, category_id: int, search: str | None) -> list[AttachVocabularyOption]:
+    def vocabulary_options(
+        self, db: Session, user, category_id: int, search: str | None, lesson_id: int | None = None,
+    ) -> list[AttachVocabularyOption]:
         if not self.repository.target_accessible(db, TARGET_CATEGORY, category_id, user):
             raise LearningResourceError("Không tìm thấy chủ đề.", 404)
-        rows = self.repository.vocabularies_in_category(db, category_id, user, (search or "").strip() or None)
+        rows = self.repository.vocabularies_in_category(
+            db, category_id, user, (search or "").strip() or None, lesson_id=lesson_id,
+        )
         return [
             AttachVocabularyOption(id=vid, word=word, pronunciation=pron, lesson_id=lid, lesson_title=title)
             for vid, word, pron, lid, title in rows
@@ -277,11 +288,9 @@ class LearningResourceService:
         # Hình ảnh / âm thanh / video cần Admin duyệt; tài liệu, bảng tính, tệp nén được duyệt ngay
         needs_review = resource.resource_type in REVIEW_TYPES
         self._ensure_not_approved(self.repository.usages_for(db, [resource.id]))
-        # Chỉ chủ đề của mình, và từ vựng trong bài học của mình
+        # Chỉ chủ đề của mình, bài học của mình và từ vựng trong bài học của mình
         if not self.repository.target_accessible(db, target_type, target_id, user):
-            raise LearningResourceError(
-                "Không tìm thấy chủ đề." if target_type == TARGET_CATEGORY else "Không tìm thấy từ vựng.", 404
-            )
+            raise LearningResourceError(_TARGET_NOT_FOUND.get(target_type, "Không tìm thấy đối tượng đính kèm."), 404)
 
         usage = self.repository.find_usage(db, resource.id, target_type, target_id)
         if usage is not None and usage.status == USAGE_PENDING:
