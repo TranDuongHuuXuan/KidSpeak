@@ -57,6 +57,18 @@ onMounted(load)
         </div>
       </div>
 
+      <RouterLink
+        :to="{ name: 'GuestListenChoose' }"
+        class="mx-auto mt-8 flex max-w-4xl items-center gap-4 rounded-3xl border-2 border-kids-primary/60 bg-kids-primary/15 p-4 transition hover:-translate-y-0.5 hover:shadow-md sm:p-5"
+      >
+        <span class="text-4xl" aria-hidden="true">🎧</span>
+        <span class="flex-1">
+          <span class="block text-lg font-extrabold text-kids-text">Trò chơi: Nghe và chọn</span>
+          <span class="mt-1 block text-sm leading-6 text-kids-text/75">Nghe một từ rồi chọn hình đúng giữa hai từ dễ nhầm: n/l, s/x, tr/ch, hỏi/ngã.</span>
+        </span>
+        <span class="hidden rounded-xl bg-kids-cta px-4 py-2 text-sm font-extrabold text-kids-text sm:inline-flex">Chơi ngay</span>
+      </RouterLink>
+
       <GuestSignupCta
         v-if="practicedCount"
         class="mx-auto mt-8 max-w-4xl"

@@ -28,6 +28,7 @@ const router = createRouter({
     { path: '/', name: 'Home', component: { template: '<div />' } },
     { path: '/guest-learning/:topicSlug?', name: 'GuestLearningTopic', component: { template: '<div />' } },
     { path: '/guest', name: 'GuestLearning', component: { template: '<div />' } },
+    { path: '/guest-game', name: 'GuestListenChoose', component: { template: '<div />' } },
     { path: '/register', name: 'Register', component: { template: '<div />' } },
     { path: '/login', name: 'Login', component: { template: '<div />' } },
   ],

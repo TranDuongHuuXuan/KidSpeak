@@ -61,6 +61,13 @@ const routes = [
     meta: { title: 'Khám phá bài học' },
   },
   {
+    // Đặt trước /guest-learning/:topicSlug để không bị hiểu nhầm là mã chủ đề.
+    path: '/guest-learning/nghe-va-chon',
+    name: 'GuestListenChoose',
+    component: () => import('../views/GuestListenChooseView.vue'),
+    meta: { title: 'Nghe và chọn' },
+  },
+  {
     path: '/guest-learning/:topicSlug',
     name: 'GuestLearningTopic',
     component: GuestLearningView,

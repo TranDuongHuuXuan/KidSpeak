@@ -19,7 +19,7 @@ export const FEATURE_STATE_OPTIONS = Object.freeze([
 
 export const FEATURE_ROUTES = Object.freeze({
   chat: ['StudentMessages', 'ExpertMessages'],
-  'guest.learning': ['GuestLearning', 'GuestLearningTopic'],
+  'guest.learning': ['GuestLearning', 'GuestLearningTopic', 'GuestListenChoose'],
   'student.topics': ['StudentTopics', 'StudentTopicDetail', 'StudentPathDetail'],
   'student.pronunciation': ['StudentPronunciation', 'StudentPronunciationPractice'],
   'student.teachers': ['StudentTeacherDirectory'],
