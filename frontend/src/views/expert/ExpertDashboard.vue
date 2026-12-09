@@ -57,7 +57,6 @@ function openRoute(name, query) {
         <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-800 sm:text-3xl">Chào cô Ngọc 👋</h2>
         <p class="mt-2 text-sm leading-6 text-slate-500">Đây là tình hình học tập của các học viên bạn đang phụ trách.</p>
       </div>
-      <div class="flex items-center gap-2 text-xs text-slate-500"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Dữ liệu minh họa · Chưa kết nối API</div>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

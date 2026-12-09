@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.resource_usage import USAGE_APPROVED, USAGE_PENDING, USAGE_REJECTED
 from app.repository.learning_resource_repository import learning_resource_repository
+from app.service import expert_notification_service as expert_notify
 from app.schemas.learning_resource_schema import ResourceReviewItem, ReviewExpertInfo, ReviewResourceInfo
 from app.service.learning_resource_service import (
     LearningResourceError,
@@ -41,6 +42,7 @@ class ResourceReviewService:
         usage.reject_reason = None
         self._stamp(usage, admin_id)
         sync_resource_reject(db, resource, self.repository)
+        expert_notify.resource_reviewed(db, resource.expert_id, resource.name, approved=True)
         db.commit()
         return self._reload(db, usage_id)
 
@@ -53,6 +55,7 @@ class ResourceReviewService:
         usage.reject_reason = clean_reason
         self._stamp(usage, admin_id)
         sync_resource_reject(db, resource, self.repository)
+        expert_notify.resource_reviewed(db, resource.expert_id, resource.name, approved=False, reason=clean_reason)
         db.commit()
         return self._reload(db, usage_id)
 

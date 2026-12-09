@@ -14,6 +14,12 @@ admin_summary_router = APIRouter(
 )
 
 
+@admin_summary_router.get("/pending", response_model=DataResponse[dict])
+def get_pending_counts(db: Session = Depends(get_db)):
+    """Số việc đang chờ Admin xử lý — chuông trên header (gọi định kỳ, chỉ đếm)."""
+    return DataResponse(data=admin_summary_service.pending_counts(db))
+
+
 @admin_summary_router.get("", response_model=DataResponse[dict])
 def get_summary(
     db: Session = Depends(get_db),

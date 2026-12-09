@@ -30,3 +30,13 @@ export function formatVietnamTime(value) {
   const date = new Date(hasZone ? value : `${value}Z`)
   return Number.isNaN(date.getTime()) ? '' : vietnamTimeFormatter.format(date)
 }
+
+/**
+ * Số việc đang chờ Admin xử lý (chuông trên header) — GET /admin/summary/pending.
+ * Trả về: { pending_lessons, lessons_with_pending_vocabularies, pending_resource_requests,
+ *           pending_upgrade_requests, failed_audio_vocabularies, total }
+ */
+export async function fetchAdminPendingCounts() {
+  const response = await apiClient.get(`${ADMIN_SUMMARY_ENDPOINT}/pending`)
+  return response.data
+}

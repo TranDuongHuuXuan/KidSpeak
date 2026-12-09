@@ -15,6 +15,7 @@ from app.controller.notification_controller import notification_router
 from app.controller.admin_user_controller import admin_user_router
 from app.controller.admin_lesson_controller import admin_lesson_router
 from app.controller.admin_summary_controller import admin_summary_router
+from app.controller.admin_announcement_controller import admin_announcement_router
 from app.controller.chat_controller import chat_router
 from app.controller.chat_ws_controller import chat_ws_router
 from app.controller.student_lesson_controller import student_lesson_router
@@ -150,6 +151,7 @@ app.include_router(notification_router, prefix=API_PREFIX)
 app.include_router(admin_user_router, prefix=API_PREFIX)
 app.include_router(admin_lesson_router, prefix=API_PREFIX)
 app.include_router(admin_summary_router, prefix=API_PREFIX)
+app.include_router(admin_announcement_router, prefix=API_PREFIX)
 app.include_router(chat_router, prefix=API_PREFIX)
 app.include_router(chat_ws_router, prefix=API_PREFIX)
 app.include_router(student_lesson_router, prefix=API_PREFIX)

@@ -83,8 +83,8 @@ class ExpertUpgradeService:
             request.documents = retained + [self._document(item) for item in uploaded]
             db.add(Notification(
                 user_id=user.id,
-                title="Teacher request received",
-                content="Your teacher request is pending admin review.",
+                title="Đã nhận yêu cầu làm giáo viên",
+                content="Yêu cầu nâng cấp lên giáo viên của bạn đang chờ quản trị viên xét duyệt.",
                 type="teacher_verification",
                 url="/student/profile",
             ))
@@ -153,11 +153,15 @@ class ExpertUpgradeService:
                 raise ExpertUpgradeError("Applicant not found.", 404)
             db.add(Notification(
                 user_id=applicant.id,
-                title="Teacher verification result",
-                content=(
-                    "Congratulations! Your teacher request was approved. Visit your profile to activate your teacher role."
+                title=(
+                    "Yêu cầu làm giáo viên đã được duyệt"
                     if status == "approved"
-                    else f"Your teacher request was rejected. Reason: {request.review_note}"
+                    else "Yêu cầu làm giáo viên bị từ chối"
+                ),
+                content=(
+                    "Chúc mừng! Yêu cầu của bạn đã được duyệt. Vào trang Hồ sơ để kích hoạt vai trò giáo viên."
+                    if status == "approved"
+                    else f"Yêu cầu nâng cấp lên giáo viên của bạn bị từ chối. Lý do: {request.review_note or 'không ghi rõ'}."
                 ),
                 type="teacher_verification",
                 url="/student/profile",

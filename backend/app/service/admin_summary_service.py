@@ -11,18 +11,24 @@ activity_logs hiện chưa được ghi):
   - vocabularies.audio_generated_at → tạo audio
 Bảng vocabularies chưa có updated_at nên chưa thể hiện thao tác "sửa từ".
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.models.expert_upgrade_request import ExpertUpgradeRequest
 from app.models.lesson import Lesson
+from app.models.role import Role
+from app.models.user import User
 from app.models.vocabulary import Vocabulary
 
 APPROVAL_STATUSES = ("pending", "approved", "rejected")
 ATTENTION_AUDIO_STATUSES = ("failed", "pending")
 DEFAULT_ATTENTION_LIMIT = 20
 DEFAULT_ACTIVITY_LIMIT = 15
+SIGNUP_MONTHS = 6
+RECENT_UPGRADE_LIMIT = 5
+VIETNAM_OFFSET = timedelta(hours=7)  # tháng đăng ký tính theo giờ Việt Nam
 
 
 def _iso_utc(value: datetime | None) -> str | None:
@@ -66,6 +72,113 @@ class AdminSummaryService:
             "lesson_approval": lesson_counts,
             "vocabulary_approval": vocab_counts,
         }
+
+    # ── Người dùng (trang "Tổng quan") ────────────────────────────────────────
+
+    @staticmethod
+    def _month_starts(now_vn: datetime, months: int) -> list[datetime]:
+        """Ngày đầu của `months` tháng gần nhất (tính cả tháng hiện tại), cũ → mới."""
+        year, month = now_vn.year, now_vn.month
+        starts = []
+        for _ in range(months):
+            starts.append(datetime(year, month, 1))
+            month -= 1
+            if month == 0:
+                year, month = year - 1, 12
+        return starts[::-1]
+
+    def user_stats(self, db: Session, now: datetime | None = None, months: int = SIGNUP_MONTHS) -> dict:
+        """Tổng tài khoản, phân bố theo vai trò, số đăng ký mới theo tháng và yêu cầu nâng cấp."""
+        rows = (
+            db.query(Role.name, func.count(User.id))
+            .select_from(User)
+            .outerjoin(Role, Role.id == User.role_id)
+            .group_by(Role.name)
+            .all()
+        )
+        by_role = {"STUDENT": 0, "EXPERT": 0, "ADMIN": 0, "OTHER": 0}
+        for name, total in rows:
+            key = (name or "").strip().upper()
+            by_role[key if key in by_role else "OTHER"] += total
+        total_users = sum(by_role.values())
+        active_users = db.query(func.count(User.id)).filter(User.is_active.is_(True)).scalar() or 0
+
+        now_vn = (now or datetime.utcnow()) + VIETNAM_OFFSET
+        starts = self._month_starts(now_vn, months)
+        window_start_utc = starts[0] - VIETNAM_OFFSET
+        counts = {start: 0 for start in starts}
+        for (created_at,) in db.query(User.created_at).filter(User.created_at >= window_start_utc).all():
+            local = created_at + VIETNAM_OFFSET
+            key = datetime(local.year, local.month, 1)
+            if key in counts:
+                counts[key] += 1
+
+        upgrade_counts = dict(
+            db.query(ExpertUpgradeRequest.status, func.count(ExpertUpgradeRequest.id))
+            .group_by(ExpertUpgradeRequest.status)
+            .all()
+        )
+        recent_upgrades = (
+            db.query(ExpertUpgradeRequest, User)
+            .join(User, User.id == ExpertUpgradeRequest.user_id)
+            .order_by(ExpertUpgradeRequest.submitted_at.desc(), ExpertUpgradeRequest.id.desc())
+            .limit(RECENT_UPGRADE_LIMIT)
+            .all()
+        )
+        return {
+            "total": total_users,
+            "active": active_users,
+            "by_role": by_role,
+            "monthly_signups": [
+                {"month": start.strftime("%Y-%m"), "count": counts[start]} for start in starts
+            ],
+            "pending_upgrade_requests": upgrade_counts.get("pending", 0),
+            "recent_upgrade_requests": [
+                {
+                    "id": request.id,
+                    "user_id": user.id,
+                    "full_name": user.full_name,
+                    "status": request.status,
+                    "submitted_at": _iso_utc(request.submitted_at),
+                }
+                for request, user in recent_upgrades
+            ],
+        }
+
+    # ── Việc đang chờ Admin xử lý (chuông trên header) ────────────────────────
+
+    def pending_counts(self, db: Session) -> dict:
+        """Đếm nhẹ, gọi định kỳ: bài học / từ vựng / học liệu / yêu cầu giáo viên chờ duyệt, audio lỗi."""
+        from app.repository.learning_resource_repository import learning_resource_repository
+
+        pending_lessons = (
+            db.query(func.count(Lesson.id)).filter(Lesson.approval_status == "pending").scalar() or 0
+        )
+        lessons_with_pending_vocab = (
+            db.query(func.count(func.distinct(Lesson.id)))
+            .join(Vocabulary, Vocabulary.lesson_id == Lesson.id)
+            .filter(Lesson.approval_status == "approved", Vocabulary.approval_status == "pending")
+            .scalar()
+            or 0
+        )
+        failed_audio = (
+            db.query(func.count(Vocabulary.id)).filter(Vocabulary.audio_status == "failed").scalar() or 0
+        )
+        pending_upgrades = (
+            db.query(func.count(ExpertUpgradeRequest.id))
+            .filter(ExpertUpgradeRequest.status == "pending")
+            .scalar()
+            or 0
+        )
+        counts = {
+            "pending_lessons": pending_lessons,
+            "lessons_with_pending_vocabularies": lessons_with_pending_vocab,
+            "pending_resource_requests": learning_resource_repository.count_pending_reviews(db),
+            "pending_upgrade_requests": pending_upgrades,
+            "failed_audio_vocabularies": failed_audio,
+        }
+        counts["total"] = sum(counts.values())
+        return counts
 
     # ── Kiểm duyệt ────────────────────────────────────────────────────────────
 
@@ -213,6 +326,7 @@ class AdminSummaryService:
         attention, attention_total = self.attention_vocabularies(db, attention_limit)
         return {
             "stats": self.stats(db),
+            "users": self.user_stats(db),
             "moderation": {
                 "approved_with_pending_vocabularies": self.approved_lessons_with_pending_vocab(db),
             },

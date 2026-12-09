@@ -103,11 +103,6 @@ export const adminData = reactive({
     { id: 3, title: 'Phân biệt âm S và X', teacher: 'Trần Thị Mai', topic: 'Âm đầu', submittedAt: '2026-10-29', status: 'Approved', description: 'Luyện phân biệt hai âm đầu thường gặp.', image: '🗣️', vocabulary: ['sao', 'xe', 'sách'], guide: 'Đặt lưỡi nhẹ phía sau răng, hơi thoát đều.', audio: 'Đã có audio mẫu', note: '' },
     { id: 4, title: 'Bé tập nói lời chào', teacher: 'Nguyễn Thị Lan', topic: 'Giao tiếp', submittedAt: '2026-10-27', status: 'Rejected', description: 'Thực hành các lời chào thường dùng.', image: '👋', vocabulary: ['xin chào', 'tạm biệt'], guide: 'Nói chậm, rõ và giữ giọng tự nhiên.', audio: 'Chưa có audio', note: 'Vui lòng bổ sung hình minh họa cho bài học.' },
   ],
-  notifications: [
-    { id: 1, title: 'Chào mừng đến với KidSpeak', content: 'Khám phá các bài học phát âm mới mỗi ngày nhé!', audience: 'Tất cả người dùng', type: 'Hệ thống', createdAt: '2026-11-01', status: 'Sent' },
-    { id: 2, title: 'Cập nhật hướng dẫn tạo bài học', content: 'Giáo viên vui lòng xem lại hướng dẫn gửi bài học mới.', audience: 'Giáo viên', type: 'Cập nhật', createdAt: '2026-10-30', status: 'Draft' },
-    { id: 3, title: 'Thử thách phát âm tuần này', content: 'Cùng luyện 5 từ mới và chia sẻ kết quả nhé!', audience: 'Học viên', type: 'Sự kiện', createdAt: '2026-10-28', status: 'Sent' },
-  ],
   settings: {
     systemName: 'KidSpeak',
     description: 'Hệ thống hỗ trợ trẻ em luyện tập và cải thiện khả năng phát âm.',
