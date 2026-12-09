@@ -141,6 +141,27 @@ class StudentPronunciationApiTests(unittest.TestCase):
         finally:
             db.close()
 
+    def test_low_score_streak_notifies_teacher_once_per_day(self):
+        from app.models.notification import Notification
+
+        def help_notes():
+            db = self.Session()
+            try:
+                return db.query(Notification).filter_by(user_id=self.ids["expert"], type="student_needs_help").all()
+            finally:
+                db.close()
+
+        self.ai_response = (200, ai_result("con mèo", "con meo", wrong_tone_index=1, score=20))
+        self.score()
+        self.score()
+        self.assertEqual(help_notes(), [])  # mới 2 lượt thấp
+        self.score()
+        [note] = help_notes()
+        self.assertEqual(note.title, "Học sinh An cần được hỗ trợ")
+        self.assertEqual(note.url, f"/expert/students/{self.ids['student']}/learning-paths")
+        self.score()
+        self.assertEqual(len(help_notes()), 1)  # không báo lặp trong 24 giờ
+
     def test_wrong_tone_gives_component_scores_and_feedback(self):
         self.ai_response = (200, ai_result("con mèo", "con meo", wrong_tone_index=1, score=70))
         body = self.score().json()["data"]

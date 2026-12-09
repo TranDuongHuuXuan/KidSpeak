@@ -1,9 +1,9 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from '../admin/AdminIcon.vue'
-import { expertData } from '../../data/expertMockData'
 import { authStore } from '../../stores/authStore'
+import { notificationService } from '../../services/notificationService'
 import { useChatStore } from '../../stores/chatStore'
 import { useCurrentAccount } from '../../composable/useCurrentAccount'
 
@@ -18,7 +18,78 @@ const search = ref('')
 const notificationsOpen = ref(false)
 const breadcrumb = computed(() => route.meta.title || 'Tổng quan')
 const chatStore = useChatStore()
-const unreadCount = computed(() => chatStore.unreadTotal)
+const unreadMessages = computed(() => chatStore.unreadTotal)
+
+// ── Thông báo thật: GET /notifications (duyệt bài, học liệu, audio lỗi, học viên…) ──
+const NOTIFICATION_LIMIT = 5
+const POLL_MS = 30000
+const NOTIFICATION_STYLE = {
+  lesson_review: { icon: 'lessons', class: 'bg-cyan-50 text-cyan-700' },
+  resource_review: { icon: 'library', class: 'bg-violet-50 text-violet-700' },
+  audio_failed: { icon: 'volume', class: 'bg-rose-50 text-rose-600' },
+  student_needs_help: { icon: 'heart', class: 'bg-amber-50 text-amber-700' },
+  student_enrollment: { icon: 'users', class: 'bg-emerald-50 text-emerald-700' },
+  learning_path: { icon: 'route', class: 'bg-blue-50 text-blue-700' },
+  announcement: { icon: 'bell', class: 'bg-blue-50 text-admin-cta' },
+}
+const notifications = ref([])
+const notificationsLoaded = ref(false)
+const unreadNotifications = computed(() => notifications.value.filter((item) => !item.is_read).length)
+const visibleNotifications = computed(() => notifications.value.slice(0, NOTIFICATION_LIMIT))
+let pollTimer = null
+
+async function loadNotifications() {
+  try {
+    notifications.value = await notificationService.list()
+  } catch (error) {
+    console.error('Không tải được thông báo của giảng viên.', error)
+  } finally {
+    notificationsLoaded.value = true
+  }
+}
+
+function styleOf(item) {
+  return NOTIFICATION_STYLE[item.type] || { icon: 'bell', class: 'bg-slate-100 text-slate-500' }
+}
+
+/** Thời gian từ Backend là UTC (có thể thiếu hậu tố Z) → "5 phút trước", "Hôm qua"… */
+function timeAgo(value) {
+  if (!value) return ''
+  const text = String(value)
+  const date = new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : `${text}Z`)
+  const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000)
+  if (Number.isNaN(seconds)) return ''
+  if (seconds < 60) return 'Vừa xong'
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} phút trước`
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} giờ trước`
+  if (seconds < 172800) return 'Hôm qua'
+  return date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+}
+
+async function openNotification(item) {
+  notificationsOpen.value = false
+  if (!item.is_read) {
+    item.is_read = true
+    try {
+      await notificationService.markRead(item.id)
+    } catch (error) {
+      item.is_read = false
+      console.error('Không đánh dấu được thông báo đã đọc.', error)
+    }
+  }
+  if (item.url?.startsWith('/')) router.push(item.url)
+}
+
+function toggleNotifications() {
+  notificationsOpen.value = !notificationsOpen.value
+  if (notificationsOpen.value) loadNotifications()
+}
+
+onMounted(() => {
+  loadNotifications()
+  pollTimer = window.setInterval(loadNotifications, POLL_MS)
+})
+onBeforeUnmount(() => window.clearInterval(pollTimer))
 
 function submitSearch() {
   const query = search.value.trim()
@@ -51,19 +122,27 @@ async function logout() {
     </form>
     <div class="flex shrink-0 items-center gap-2 sm:gap-3">
       <div class="relative">
-        <button type="button" class="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-slate-100" aria-label="Thông báo" :aria-expanded="notificationsOpen" @click="notificationsOpen = !notificationsOpen">
+        <button type="button" class="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-slate-100" :aria-label="unreadNotifications ? `Thông báo, ${unreadNotifications} chưa đọc` : 'Thông báo'" :aria-expanded="notificationsOpen" @click="toggleNotifications">
           <AdminIcon name="bell" :size="19" />
-          <span v-if="unreadCount" class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"></span>
+          <span v-if="unreadNotifications" class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white">{{ unreadNotifications > 9 ? '9+' : unreadNotifications }}</span>
+          <span v-else-if="unreadMessages" class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-blue-500 ring-2 ring-white"></span>
         </button>
-        <div v-if="notificationsOpen" class="absolute right-0 top-full z-30 mt-3 w-[min(88vw,340px)] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
-          <div class="flex items-center justify-between"><p class="font-bold text-slate-800">Thông báo</p><span class="text-xs text-slate-400">{{ unreadCount }} tin chưa đọc</span></div>
-          <div class="mt-3 space-y-3">
-            <div v-for="activity in expertData.activities.slice(0, 3)" :key="activity.id" class="flex gap-3 border-t border-slate-100 pt-3">
-              <span class="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-blue-500"></span>
-              <div><p class="text-xs font-semibold text-slate-700">{{ activity.title }}</p><p class="mt-1 text-[11px] text-slate-400">{{ activity.time }}</p></div>
-            </div>
+        <div v-if="notificationsOpen" class="absolute right-0 top-full z-30 mt-3 w-[min(88vw,360px)] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+          <div class="flex items-center justify-between"><p class="font-bold text-slate-800">Hoạt động gần đây</p><span class="text-xs text-slate-400">{{ unreadNotifications }} chưa đọc</span></div>
+          <div class="mt-3 max-h-[60vh] space-y-1 overflow-y-auto">
+            <button v-for="item in visibleNotifications" :key="item.id" type="button" class="flex w-full gap-3 rounded-xl border-t border-slate-100 p-2 pt-3 text-left transition first:border-t-0 hover:bg-slate-50" @click="openNotification(item)">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" :class="styleOf(item).class"><AdminIcon :name="styleOf(item).icon" :size="15" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-start gap-2"><span class="flex-1 text-xs font-semibold" :class="item.is_read ? 'text-slate-500' : 'text-slate-800'">{{ item.title }}</span><span v-if="!item.is_read" class="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-500" aria-label="Chưa đọc"></span></span>
+                <span v-if="item.message" class="mt-1 line-clamp-2 block text-[11px] leading-4 text-slate-500">{{ item.message }}</span>
+                <span class="mt-1 block text-[10px] text-slate-400">{{ timeAgo(item.created_at) }}</span>
+              </span>
+            </button>
+            <p v-if="!visibleNotifications.length" class="py-6 text-center text-xs text-slate-400">{{ notificationsLoaded ? 'Chưa có hoạt động nào.' : 'Đang tải…' }}</p>
           </div>
-          <RouterLink :to="{ name: 'ExpertMessages' }" class="mt-3 block text-center text-xs font-semibold text-blue-600" @click="notificationsOpen = false">Mở hộp thư</RouterLink>
+          <RouterLink :to="{ name: 'ExpertMessages' }" class="mt-3 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-3 text-xs font-semibold text-blue-600" @click="notificationsOpen = false">
+            Mở hộp thư<span v-if="unreadMessages" class="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700">{{ unreadMessages }} tin nhắn mới</span>
+          </RouterLink>
         </div>
       </div>
       <RouterLink :to="{ name: 'ExpertProfile' }" class="flex items-center gap-3 rounded-xl p-1 transition hover:bg-slate-50" title="Hồ sơ cá nhân">

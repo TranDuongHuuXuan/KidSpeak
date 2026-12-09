@@ -23,6 +23,13 @@ class Notification(Base):
     type = Column(String(100), nullable=True)
     url = Column(String(500), nullable=True)
     is_read = Column(Boolean, nullable=False, default=False)
+    # Thông báo sinh ra khi Admin gửi bản tin (announcements); thu hồi bản tin sẽ xóa theo cột này.
+    announcement_id = Column(
+        Integer,
+        ForeignKey("announcements.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
     user = relationship("User", back_populates="notifications")

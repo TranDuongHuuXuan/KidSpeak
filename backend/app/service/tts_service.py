@@ -400,7 +400,24 @@ class TTSService:
             "failed": sum(1 for v in vocabs if v.audio_status == "failed"),
         }
         logger.info("Lesson id=%s TTS summary: %s", lesson_id, summary)
+        self._notify_failed_audio(db, lesson_id, [v.word for v in vocabs if v.audio_status == "failed"])
         return summary
+
+    def _notify_failed_audio(self, db: Session, lesson_id: int, failed_words: list[str]) -> None:
+        """Báo cho giảng viên tạo bài khi còn từ chưa tạo được audio; lỗi ghi thông báo chỉ log."""
+        if not failed_words:
+            return
+        from app.service import expert_notification_service as expert_notify
+
+        try:
+            lesson = self.lesson_repo.get_lesson(db, lesson_id)
+            if lesson is None:
+                return
+            if expert_notify.audio_failed(db, lesson, failed_words):
+                db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("Could not save the audio-failed notification for lesson id=%s", lesson_id)
 
     # ── Retry audio ───────────────────────────────────────────────────────────
 

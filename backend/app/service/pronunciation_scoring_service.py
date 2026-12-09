@@ -20,6 +20,7 @@ from app.models.practice_detail import PracticeDetail
 from app.models.practice_session import PracticeSession
 from app.models.user import User
 from app.models.vocabulary import Vocabulary
+from app.service import expert_notification_service as expert_notify
 from app.service.learning_path_progress_service import learning_path_progress_service
 
 logger = logging.getLogger(__name__)
@@ -303,6 +304,8 @@ class PronunciationScoringService:
             session.total_score = round(sum(scores) / len(scores), 2) if scores else None
             # Điểm vào chung: tiến độ bài học, lộ trình, tự lên cấp, thông báo
             self.progress.on_practice_saved(db, student.id, vocab.id)
+            # Nhiều lượt điểm thấp liên tiếp → báo giảng viên phụ trách (tối đa 1 lần / ngày)
+            expert_notify.check_student_needs_help(db, student, now)
             db.commit()
         except Exception:
             db.rollback()

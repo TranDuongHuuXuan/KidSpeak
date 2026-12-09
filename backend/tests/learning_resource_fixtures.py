@@ -122,6 +122,7 @@ class ResourceApiTestMixin:
 
     def setUp(self):
         Session = make_session_factory()
+        self.Session = Session
         db = Session()
         self.ids = seed_users(db)
         self.data = seed_resources(db, self.ids)

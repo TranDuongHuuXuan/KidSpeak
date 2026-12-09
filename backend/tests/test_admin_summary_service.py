@@ -107,8 +107,75 @@ class AdminSummaryServiceTests(unittest.TestCase):
 
     def test_summary_shape(self):
         data = self.service.summary(self.db)
-        self.assertEqual(set(data), {"stats", "moderation", "attention", "activities", "generated_at"})
+        self.assertEqual(set(data), {"stats", "users", "moderation", "attention", "activities", "generated_at"})
         self.assertTrue(data["generated_at"].endswith("Z"))
+
+    def test_pending_counts_for_admin_bell(self):
+        from app.models.expert_upgrade_request import ExpertUpgradeRequest
+        from app.models.user import User
+
+        user = User(full_name="Học sinh", email="hs@kidspeak.test", password="x")
+        self.db.add(user)
+        self.db.flush()
+        self.db.add_all([
+            ExpertUpgradeRequest(user_id=user.id, reason="r", status="pending"),
+            ExpertUpgradeRequest(user_id=user.id, reason="r", status="rejected"),
+        ])
+        self.db.commit()
+        self.assertEqual(self.service.pending_counts(self.db), {
+            "pending_lessons": 1,                     # Trái cây
+            "lessons_with_pending_vocabularies": 1,   # Con vật (đã duyệt, còn "chó" chờ duyệt)
+            "pending_resource_requests": 0,
+            "pending_upgrade_requests": 1,
+            "failed_audio_vocabularies": 1,           # mèo
+            "total": 4,
+        })
+
+    def test_user_stats_roles_monthly_signups_and_upgrades(self):
+        from app.core.roles import ADMIN_ROLE_ID, EXPERT_ROLE_ID, STUDENT_ROLE_ID
+        from app.models.expert_upgrade_request import ExpertUpgradeRequest
+        from app.models.role import Role
+        from app.models.user import User
+
+        self.db.add_all([
+            Role(id=ADMIN_ROLE_ID, name="ADMIN"),
+            Role(id=STUDENT_ROLE_ID, name="STUDENT"),
+            Role(id=EXPERT_ROLE_ID, name="EXPERT"),
+        ])
+        specs = [
+            # (role, active, created_at UTC)
+            (ADMIN_ROLE_ID, True, datetime(2025, 1, 1)),           # ngoài cửa sổ 6 tháng
+            (EXPERT_ROLE_ID, True, datetime(2026, 7, 10)),
+            (STUDENT_ROLE_ID, True, datetime(2026, 11, 30, 18, 0)),  # 01:00 ngày 1/12 giờ VN → tháng 12
+            (STUDENT_ROLE_ID, True, datetime(2026, 12, 3)),
+            (STUDENT_ROLE_ID, False, datetime(2026, 6, 30, 16, 0)),  # 23:00 ngày 30/6 giờ VN → ngoài cửa sổ
+        ]
+        users = []
+        for index, (role_id, active, created_at) in enumerate(specs):
+            user = User(full_name=f"Người {index}", email=f"u{index}@kidspeak.test", password="x",
+                        role_id=role_id, is_active=active, created_at=created_at, updated_at=created_at)
+            self.db.add(user)
+            users.append(user)
+        self.db.flush()
+        self.db.add_all([
+            ExpertUpgradeRequest(user_id=users[2].id, reason="r", status="pending", submitted_at=datetime(2026, 12, 4)),
+            ExpertUpgradeRequest(user_id=users[3].id, reason="r", status="rejected", submitted_at=datetime(2026, 12, 5)),
+        ])
+        self.db.commit()
+
+        data = self.service.user_stats(self.db, now=datetime(2026, 12, 9, 3, 0))
+        self.assertEqual(data["total"], 5)
+        self.assertEqual(data["active"], 4)
+        self.assertEqual(data["by_role"], {"STUDENT": 3, "EXPERT": 1, "ADMIN": 1, "OTHER": 0})
+        self.assertEqual(
+            data["monthly_signups"],
+            [{"month": m, "count": c} for m, c in [
+                ("2026-07", 1), ("2026-08", 0), ("2026-09", 0), ("2026-10", 0), ("2026-11", 0), ("2026-12", 2),
+            ]],
+        )
+        self.assertEqual(data["pending_upgrade_requests"], 1)
+        self.assertEqual([r["status"] for r in data["recent_upgrade_requests"]], ["rejected", "pending"])
+        self.assertEqual(data["recent_upgrade_requests"][0]["submitted_at"], "2026-12-05T00:00:00Z")
 
 
 if __name__ == "__main__":

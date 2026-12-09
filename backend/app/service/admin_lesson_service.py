@@ -9,6 +9,7 @@ from app.models.user import User
 from app.models.vocabulary import Vocabulary
 from app.repository.lesson_repository import LessonRepository
 from app.repository.vocabulary_repository import VocabularyRepository
+from app.service import expert_notification_service as expert_notify
 from app.service.lesson_service import LessonConflictError, LessonNotFoundError, lesson_service
 from app.service.tts_service import tts_service
 from app.service.vocabulary_service import VocabularyNotFoundError
@@ -83,6 +84,7 @@ class AdminLessonService:
         lesson.rejection_reason = None
         lesson.approved_at = datetime.utcnow()
         lesson.approved_by = admin_user.id
+        expert_notify.lesson_approved(db, lesson)
         self.repo.save_lesson(db, lesson)
         # TTS chạy nền; lỗi chỉ log, không rollback trạng thái duyệt
         try:
@@ -112,6 +114,7 @@ class AdminLessonService:
             if vocab.approval_status == "pending":
                 vocab.approval_status = "approved"
                 vocab.rejection_reason = None
+        expert_notify.lesson_approved(db, lesson)
         try:
             self.repo.save_lesson(db, lesson)  # commit duy nhất
         except Exception:
@@ -127,6 +130,7 @@ class AdminLessonService:
         lesson.approval_status = "rejected"
         lesson.is_active = False
         lesson.rejection_reason = reason.strip()
+        expert_notify.lesson_rejected(db, lesson, lesson.rejection_reason)
         self.repo.save_lesson(db, lesson)
         return lesson_service._lesson_data(lesson)
 
@@ -174,6 +178,9 @@ class AdminLessonService:
         vocab = self._get_vocab(db, lesson_id, vocab_id)
         vocab.approval_status = "rejected"
         vocab.rejection_reason = reason.strip()
+        lesson = self.repo.get_lesson(db, lesson_id)
+        if lesson is not None:
+            expert_notify.vocabulary_rejected(db, lesson, vocab.word, vocab.rejection_reason)
         self.vocab_repo.save(db, vocab)
         from app.service.vocabulary_service import vocabulary_service
         return vocabulary_service._vocab_data(vocab)
