@@ -145,6 +145,7 @@ class LessonService:
     def _vocab_data(self, vocab) -> dict:
         """Return a VocabularyResponse-compatible dict for a Vocabulary instance."""
         from app.service.tts_service import vocabulary_audio_fields
+        from app.utils.vietnamese_syllable import analyze_word
 
         return {
             "id": vocab.id,
@@ -157,6 +158,7 @@ class LessonService:
             "approval_status": vocab.approval_status or "pending",
             "rejection_reason": vocab.rejection_reason,
             "created_at": vocab.created_at,
+            "syllables": analyze_word(vocab.word),
         }
 
     @staticmethod

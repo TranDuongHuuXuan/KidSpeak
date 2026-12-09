@@ -28,6 +28,10 @@ export const expertVocabularyService = {
   remove(lessonId, vocabId) {
     return apiClient.delete(`/lessons/${lessonId}/vocabularies/${vocabId}`)
   },
+  // Xem trước cách tách tiếng: { word, syllables[], warnings[] }
+  analyzeSyllables(word) {
+    return apiClient.get('/vocabularies/syllables', { params: { word } })
+  },
   // audioType: 'spelling' | 'normal' | undefined (mọi audio chưa sẵn sàng)
   retryAudio(lessonId, vocabId, audioType) {
     const params = audioType ? { audio_type: audioType } : undefined

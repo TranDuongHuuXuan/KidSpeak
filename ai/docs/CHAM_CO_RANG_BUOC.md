@@ -16,7 +16,7 @@ Với **từng tiếng** và **từng thành phần**, sinh các phương án ch
 
 | Thành phần | Phương án cạnh tranh | Ví dụ với "nón" |
 |---|---|---|
-| Âm đầu | ~23 âm đầu tiếng Việt (kể cả không có âm đầu) | lón, són, xón, tón, chón… |
+| Âm đầu | 24 phương án: 23 âm đầu tiếng Việt + không có âm đầu | lón, són, xón, tón, chón… |
 | Vần | Đổi một nguyên âm cùng nhóm (a/ă/â, o/ô/ơ, e/ê, u/ư, i/y) hoặc đổi / bỏ phụ âm cuối | nân, nơn, nóng, nóm, nót… |
 | Thanh | 6 thanh (tiếng tận cùng p, t, c, ch chỉ có sắc / nặng) | non, nòn, nỏn, nõn, nọn |
 

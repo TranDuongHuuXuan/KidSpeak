@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import require_roles
 from app.schemas.base_schema import DataResponse, PaginationInfo
-from app.schemas.lesson_schema import VocabularyResponse
+from app.schemas.lesson_schema import SyllableAnalysisResponse, VocabularyResponse
 from app.service.media_storage_service import (
     MediaStorageError,
     MediaTooLargeError,
@@ -20,6 +20,7 @@ from app.service.vocabulary_service import (
     VocabularyNotFoundError,
     vocabulary_service,
 )
+from app.utils.vietnamese_syllable import analysis_warnings, analyze_word
 
 vocabulary_router = APIRouter(
     tags=["Expert vocabulary management"],
@@ -39,6 +40,26 @@ def _handle(error: Exception) -> HTTPException:
     if isinstance(error, MediaStorageError):
         return HTTPException(status_code=502, detail=str(error))
     raise error
+
+
+# ── Syllable preview ────────────────────────────────────────────────────────
+
+@vocabulary_router.get(
+    "/vocabularies/syllables",
+    response_model=DataResponse[SyllableAnalysisResponse],
+)
+def analyze_vocabulary_syllables(word: str = Query(..., min_length=1, max_length=200)):
+    """Xem trước cách tách tiếng (âm đầu + vần + thanh) khi Expert nhập từ vựng."""
+    syllables = analyze_word(word)
+    if not syllables:
+        raise HTTPException(status_code=400, detail="Từ vựng không được để trống")
+    return DataResponse(
+        data=SyllableAnalysisResponse(
+            word=word.strip(),
+            syllables=syllables,
+            warnings=analysis_warnings(syllables),
+        )
+    )
 
 
 # ── List ─────────────────────────────────────────────────────────────────────

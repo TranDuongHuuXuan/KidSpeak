@@ -55,7 +55,8 @@ describe('studentTopicService', () => {
       ...lessons[0],
       progress: { lesson_id: 1, word_count: 2, completed_words: 1, progress: 50, status: 'IN_PROGRESS' },
       vocabularies: [
-        { id: 11, word: 'con mèo', pronunciation: 'meo', image_url: 'meo.png', normal_audio_url: 'meo.mp3', attempts: 2, best_score: 90, last_score: 70, completed: true },
+        { id: 11, word: 'con mèo', pronunciation: 'meo', image_url: 'meo.png', normal_audio_url: 'meo.mp3', attempts: 2, best_score: 90, last_score: 70, completed: true,
+          syllables: [{ text: 'mèo', valid: true, initial: 'm', initial_name: 'mờ', rhyme: 'eo', rhyme_toned: 'èo', base: 'meo', tone: 'huyen', tone_name: 'huyền', spelling: ['mờ', 'eo', 'meo', 'huyền', 'mèo'] }] },
         { id: 12, word: 'con chó', pronunciation: null, image_url: null, attempts: 0, best_score: null, last_score: null, completed: false },
       ],
     } })
@@ -63,6 +64,8 @@ describe('studentTopicService', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/student/lessons/1')
     expect(topic.words.map((w) => [w.id, w.completed, w.lastScore])).toEqual([['11', true, 70], ['12', false, null]])
     expect(topic.words[0]).toMatchObject({ images: ['meo.png'], audioUrl: 'meo.mp3', phonetic: 'meo' })
+    expect(topic.words[0].syllables[0]).toMatchObject({ initial: 'm', initialName: 'mờ', rhyme: 'eo', tone: 'huyen', toneName: 'huyền' })
+    expect(topic.words[1].syllables).toEqual([])
     expect(topic.progress.completedWordIds).toEqual(['11'])
   })
 
