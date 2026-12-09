@@ -194,6 +194,17 @@ class LearningResourceAttachTests(ResourceApiTestMixin, unittest.TestCase):
             f"{BASE}/categories/{self.data['categories']['animals']}/vocabularies", params={"search": "do"}
         ).json()
         self.assertEqual([v["word"] for v in searched["data"]], ["Dog"])
+        # Bước 3: chỉ từ vựng của bài học đã chọn
+        by_lesson = self.as_user("expert").get(
+            f"{BASE}/categories/{self.data['categories']['animals']}/vocabularies",
+            params={"lesson_id": self.data["lessons"]["rainbow"]},
+        ).json()
+        self.assertEqual(by_lesson["data"], [])
+        by_lesson = self.as_user("expert").get(
+            f"{BASE}/categories/{self.data['categories']['animals']}/vocabularies",
+            params={"lesson_id": self.data["lessons"]["pets"], "search": "c"},
+        ).json()
+        self.assertEqual([v["word"] for v in by_lesson["data"]], ["Cat"])
 
     def test_attach_to_category_creates_pending_request(self):
         response = self.attach("unused_image", "CATEGORY", self.data["categories"]["family"])
@@ -243,7 +254,17 @@ class LearningResourceAttachTests(ResourceApiTestMixin, unittest.TestCase):
     def test_attach_rules(self):
         self.assertEqual(self.attach("other", "CATEGORY", self.data["categories"]["family"]).status_code, 404)
         self.assertEqual(self.attach("unused_image", "VOCABULARY", 99999).status_code, 404)
-        self.assertEqual(self.attach("unused_image", "LESSON", self.data["lessons"]["pets"]).status_code, 422)
+        self.assertEqual(self.attach("unused_image", "LESSON", 99999).status_code, 404)
+        self.assertEqual(self.attach("unused_image", "SENTENCE", self.data["lessons"]["pets"]).status_code, 422)
+
+    def test_attach_to_lesson(self):
+        """Đính kèm đi theo cây: chủ đề → bài học → từ vựng; bài học là một cấp hợp lệ."""
+        response = self.attach("unused_image", "LESSON", self.data["lessons"]["pets"])
+        self.assertEqual(response.status_code, 201, response.text)
+        usage = response.json()["data"]["usages"][0]
+        self.assertEqual((usage["target_type"], usage["target_name"], usage["status"]), ("LESSON", "Thú cưng", "PENDING"))
+        # Bài học của giảng viên khác → không tìm thấy
+        self.assertEqual(self.attach("other", "LESSON", self.data["lessons"]["pets"], user="expert2").status_code, 404)
 
     def test_resubmit_rejected_request(self):
         usage_id = self.data["usages"]["colors_rejected"]

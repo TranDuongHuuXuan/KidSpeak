@@ -1,17 +1,21 @@
 <script setup>
 import { ref } from 'vue'
 import AdminIcon from '../admin/AdminIcon.vue'
+import AttachmentList from '../pronunciation/AttachmentList.vue'
 
 const props = defineProps({
   word: { type: Object, required: true },
   number: { type: Number, required: true },
   completed: { type: Boolean, default: false },
   score: { type: Number, default: null },
+  // Tài liệu giảng viên đính vào riêng từ này (bấm «Tài liệu» để mở).
+  attachments: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['practice'])
 const imageIndex = ref(0)
 const message = ref('')
+const showAttachments = ref(false)
 
 function speakWord() {
   message.value = ''
@@ -60,8 +64,24 @@ function speakWord() {
       <div class="mt-4 flex flex-wrap gap-2">
         <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-800 transition hover:bg-sky-100" @click="speakWord"><AdminIcon name="volume" :size="16" /> {{ word.audioUrl ? 'Nghe đọc mẫu' : 'Nghe giọng máy' }}</button>
         <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-xl bg-kids-cta px-3 text-xs font-extrabold text-white transition hover:bg-orange-600" @click="emit('practice', word)"><AdminIcon name="microphone" :size="16" /> Luyện phát âm</button>
+        <button
+          v-if="attachments.length"
+          type="button"
+          class="inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition"
+          :class="showAttachments ? 'border-violet-300 bg-violet-100 text-violet-800' : 'border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100'"
+          :aria-expanded="showAttachments"
+          :aria-controls="`word-attachments-${word.id}`"
+          @click="showAttachments = !showAttachments"
+        >
+          <AdminIcon name="attach" :size="16" /> Tài liệu ({{ attachments.length }})
+        </button>
       </div>
       <p v-if="!word.audioUrl" class="mt-2 text-[10px] text-slate-400">Giọng đọc do thiết bị tạo, có thể khác phát âm mẫu chuẩn.</p>
+    </div>
+
+    <div v-if="showAttachments && attachments.length" :id="`word-attachments-${word.id}`" class="rounded-xl bg-violet-50/60 p-3 sm:col-span-2">
+      <p class="mb-2 text-xs font-extrabold text-violet-800">Tài liệu của từ «{{ word.word }}»</p>
+      <AttachmentList :items="attachments" />
     </div>
   </article>
 </template>

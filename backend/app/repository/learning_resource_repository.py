@@ -178,13 +178,18 @@ class LearningResourceRepository:
         return query.first() is not None
 
     @staticmethod
-    def vocabularies_in_category(db: Session, category_id: int, user, search: str | None = None, limit: int = 200) -> list[tuple]:
-        """(vocab_id, word, pronunciation, lesson_id, lesson_title) trong các bài học CỦA user thuộc chủ đề."""
+    def vocabularies_in_category(
+        db: Session, category_id: int, user, search: str | None = None, limit: int = 200, lesson_id: int | None = None,
+    ) -> list[tuple]:
+        """(vocab_id, word, pronunciation, lesson_id, lesson_title) trong các bài học CỦA user thuộc chủ đề
+        (lesson_id: chỉ một bài học trong chủ đề đó)."""
         query = (
             db.query(Vocabulary.id, Vocabulary.word, Vocabulary.pronunciation, Lesson.id, Lesson.title)
             .join(Lesson, Lesson.id == Vocabulary.lesson_id)
             .filter(Lesson.category_id == category_id)
         )
+        if lesson_id is not None:
+            query = query.filter(Lesson.id == lesson_id)
         owned = owned_lessons_condition(user)
         if owned is not None:
             query = query.filter(owned)

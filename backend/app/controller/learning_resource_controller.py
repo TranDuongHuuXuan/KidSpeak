@@ -127,16 +127,17 @@ def delete_learning_resource(
 @learning_resource_router.get(
     "/categories/{category_id}/vocabularies",
     response_model=DataResponse[list[AttachVocabularyOption]],
-    summary="Từ vựng trong một chủ đề (để chọn khi đính kèm)",
+    summary="Từ vựng trong một chủ đề, có thể lọc theo một bài học (để chọn khi đính kèm)",
 )
 def attach_vocabulary_options(
     category_id: int,
     search: str | None = Query(None, max_length=200),
+    lesson_id: int | None = Query(None, ge=1, description="Chỉ lấy từ vựng của bài học này"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("EXPERT")),
 ):
     try:
-        return DataResponse(data=learning_resource_service.vocabulary_options(db, current_user, category_id, search))
+        return DataResponse(data=learning_resource_service.vocabulary_options(db, current_user, category_id, search, lesson_id))
     except LearningResourceError as error:
         raise _http_error(error) from error
 

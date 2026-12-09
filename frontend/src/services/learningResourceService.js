@@ -65,14 +65,16 @@ export const learningResourceService = {
     await apiClient.delete(`${BASE}/${resourceId}`)
   },
 
-  // Từ vựng thuộc mọi bài học trong chủ đề → [{ id, word, pronunciation, lesson_id, lesson_title }]
-  async vocabularyOptions(categoryId, search = '') {
-    const params = search ? { search } : {}
+  // Từ vựng trong chủ đề (lessonId: chỉ một bài học) → [{ id, word, pronunciation, lesson_id, lesson_title }]
+  async vocabularyOptions(categoryId, search = '', lessonId = null) {
+    const params = {}
+    if (search) params.search = search
+    if (lessonId) params.lesson_id = lessonId
     const response = await apiClient.get(`${BASE}/categories/${categoryId}/vocabularies`, { params })
     return response?.data || []
   },
 
-  // Đính kèm vào chủ đề (CATEGORY) hoặc từ vựng (VOCABULARY) → tạo yêu cầu duyệt
+  // Đính kèm vào chủ đề (CATEGORY), bài học (LESSON) hoặc từ vựng (VOCABULARY) → tạo yêu cầu duyệt
   async attach(resourceId, { targetType, targetId }) {
     const response = await apiClient.post(`${BASE}/${resourceId}/attachments`, {
       target_type: targetType,

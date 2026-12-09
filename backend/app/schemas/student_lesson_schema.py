@@ -1,7 +1,7 @@
 """Schema cho trang Chủ đề / Chi tiết chủ đề / Kết quả học tập của học viên."""
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.lesson_schema import LessonResponse, VocabularyResponse
 
@@ -49,3 +49,16 @@ class PracticeAttempt(BaseModel):
     tone_score: Optional[float]  # thanh điệu
     transcription: Optional[str]
     practiced_at: str  # ISO datetime (UTC)
+
+
+class StudentLessonResource(BaseModel):
+    """Tài liệu đính kèm (đã duyệt) của bài: theo chủ đề, bài học hoặc từng từ vựng."""
+    id: int
+    name: str
+    resource_type: str
+    mime_type: str
+    file_size: int
+    scope: str = Field(description="CATEGORY (chủ đề) | LESSON (bài học) | VOCABULARY (từ vựng)")
+    vocabulary_ids: list[int] = Field(default_factory=list, description="Từ vựng được đính kèm (khi scope = VOCABULARY)")
+    url: str = Field(description="URL xem trực tiếp, có hạn dùng")
+    download_url: str = Field(description="URL tải về, có hạn dùng")
