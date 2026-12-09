@@ -27,6 +27,8 @@ class User(Base):
     specialty = Column(String(150), nullable=True)
     bio = Column(Text, nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
+    # Thời điểm đổi mật khẩu gần nhất (UTC): token phát hành trước mốc này bị từ chối → đăng xuất phiên khác.
+    password_changed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(
         DateTime,

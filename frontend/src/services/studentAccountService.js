@@ -1,7 +1,6 @@
 import { studentProfile } from '../data/studentMockData'
 
 const PROFILE_KEY = 'kidspeak-student-account-profile-v1'
-const PASSWORD_KEY = 'kidspeak-student-password-demo-v1'
 const UPGRADE_KEY = 'kidspeak-student-teacher-upgrade-v1'
 const PROFILE_IMAGE_KEY = 'kidspeak-student-profile-image-v1'
 
@@ -112,20 +111,6 @@ export const studentAccountService = {
   },
   setAvatarUrl(url) {
     studentProfile.avatar = url || ''
-  },
-  updatePassword(currentPassword, newPassword) {
-    let storedPassword
-    try {
-      storedPassword = localStorage.getItem(PASSWORD_KEY) || 'Kidspeak123!'
-    } catch (error) {
-      throw new Error('Không thể đọc mật khẩu mô phỏng.', { cause: error })
-    }
-    if (currentPassword !== storedPassword) throw new Error('Mật khẩu hiện tại chưa chính xác.')
-    try {
-      localStorage.setItem(PASSWORD_KEY, newPassword)
-    } catch (error) {
-      throw new Error('Không thể cập nhật mật khẩu mô phỏng.', { cause: error })
-    }
   },
   getUpgradeHistory() {
     return readJson(UPGRADE_KEY, [], 'Không thể tải lịch sử yêu cầu nâng cấp.')

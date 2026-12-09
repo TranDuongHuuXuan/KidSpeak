@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -22,6 +23,19 @@ def unauthorized(detail: str = "Not authenticated") -> HTTPException:
         detail=detail,
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def issued_before_password_change(issued_at, password_changed_at: datetime | None) -> bool:
+    """Token cấp trước lần đổi mật khẩu gần nhất thì hết hiệu lực (đăng xuất các phiên khác).
+
+    `iat` của JWT tính bằng giây nguyên, nên so ở mức giây: token mới cấp ngay khi đổi mật khẩu vẫn hợp lệ.
+    """
+    if password_changed_at is None:
+        return False
+    if not isinstance(issued_at, (int, float)):
+        return True
+    changed_at = password_changed_at.replace(tzinfo=timezone.utc) if password_changed_at.tzinfo is None else password_changed_at
+    return int(issued_at) < int(changed_at.timestamp())
 
 
 def resolve_current_user(token: str, db: Session) -> User:
@@ -48,6 +62,8 @@ def resolve_current_user(token: str, db: Session) -> User:
     )
     if not user:
         raise unauthorized("Tài khoản không còn tồn tại.")
+    if issued_before_password_change(claims.get("iat"), user.password_changed_at):
+        raise unauthorized("Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại.")
     if not user.is_active:
         raise HTTPException(
             status_code=403,

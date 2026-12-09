@@ -81,6 +81,14 @@ class Settings(BaseSettings):
     media_image_max_bytes: int = Field(default=5 * 1024 * 1024, alias="MEDIA_IMAGE_MAX_BYTES")
     media_audio_max_bytes: int = Field(default=25 * 1024 * 1024, alias="MEDIA_AUDIO_MAX_BYTES")
 
+    # Gửi email qua SMTP Gmail (STARTTLS cổng 587), đăng nhập bằng App Password của Google.
+    gmail_user: str = Field(default="", alias="GMAIL_USER")
+    gmail_app_password: str = Field(default="", alias="GMAIL_APP_PASSWORD")
+    mail_from_name: str = Field(default="KidSpeak", alias="MAIL_FROM_NAME")
+    smtp_host: str = Field(default="smtp.gmail.com", alias="SMTP_HOST")
+    smtp_port: int = Field(default=587, alias="SMTP_PORT")
+    smtp_timeout_seconds: float = Field(default=20.0, alias="SMTP_TIMEOUT_SECONDS")
+
     # Lộ trình học tập (thang điểm 0–100)
     # Điểm trung bình lộ trình tối thiểu để tự động lên cấp.
     level_up_min_avg_score: float = Field(default=70.0, alias="LEVEL_UP_MIN_AVG_SCORE")
