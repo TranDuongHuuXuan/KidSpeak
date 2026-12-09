@@ -13,6 +13,8 @@ import RecordingPanel from '../pronunciation/RecordingPanel.vue'
 import VocabularyInfo from '../pronunciation/VocabularyInfo.vue'
 import { scoreGuestWord } from '../../services/guestLearningService'
 import { getGuestWordProgress, recordGuestResult } from '../../services/guestProgress'
+import { buildSessionSummary } from '../../services/guestSessionSummary'
+import GuestSessionSummary from './GuestSessionSummary.vue'
 import GuestSignupCta from './GuestSignupCta.vue'
 import SyllableBlocks from './SyllableBlocks.vue'
 import TopicHeader from './TopicHeader.vue'
@@ -35,6 +37,11 @@ const practicedIds = computed(() => {
   return props.topic.words.filter((word) => getGuestWordProgress(word.vocabularyId)).map((word) => word.id)
 })
 const allPracticed = computed(() => props.topic.words.length > 0 && practicedIds.value.length === props.topic.words.length)
+// Phiếu tổng kết: đọc lại điểm đã lưu trên trình duyệt của các từ trong chủ đề.
+const summary = computed(() => {
+  void progressVersion.value
+  return allPracticed.value ? buildSessionSummary(props.topic.words, (word) => getGuestWordProgress(word.vocabularyId)) : null
+})
 const quotaExhausted = computed(() => quota.value && quota.value.remaining <= 0)
 const bestScore = computed(() => {
   void progressVersion.value
@@ -75,6 +82,7 @@ async function confirmRecording() {
       word: currentWord.value.word,
       overall: scored.overall,
       receipt: scored.receipt,
+      components: scored.components,
     })
     progressVersion.value += 1
   } catch (error) {
@@ -94,6 +102,12 @@ function practiceAgain() {
 
 function goTo(index) {
   currentIndex.value = Math.min(Math.max(0, index), props.topic.words.length - 1)
+}
+
+/** Từ phiếu tổng kết: về đúng từ cần luyện, kể cả khi đó là từ đang mở. */
+function practiceWord(index) {
+  goTo(index)
+  practiceAgain()
 }
 </script>
 
@@ -160,12 +174,12 @@ function goTo(index) {
           </div>
         </template>
 
-        <GuestSignupCta
-          v-if="allPracticed"
-          :title="`Giỏi quá! Bé đã luyện hết ${topic.words.length} từ học thử của chủ đề này`"
-          :message="topic.lockedWordCount
-            ? `Đăng ký miễn phí để lưu kết quả và luyện thêm ${topic.lockedWordCount} từ còn lại cùng các chủ đề khác.`
-            : 'Đăng ký miễn phí để lưu kết quả và mở khóa các chủ đề khác.'"
+        <GuestSessionSummary
+          v-if="summary"
+          :summary="summary"
+          :topic-title="topic.title"
+          :locked-word-count="topic.lockedWordCount"
+          @practice="practiceWord"
         />
 
         <WordNavigation
