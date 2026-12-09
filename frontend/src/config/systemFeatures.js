@@ -3,6 +3,7 @@
  * Khóa phải trùng với FEATURES ở backend (app/service/system_settings_service.py).
  * Tổng quan, Hồ sơ cá nhân luôn bật nên không nằm trong danh mục.
  * "chat" (Tin nhắn) có role ALL: áp dụng cho cả học sinh và giáo viên.
+ * "guest.learning" (Học thử) có role GUEST: áp dụng cho trang học thử, ai mở cũng như nhau.
  */
 export const FEATURE_STATES = Object.freeze({
   ACTIVE: 'active',
@@ -18,6 +19,7 @@ export const FEATURE_STATE_OPTIONS = Object.freeze([
 
 export const FEATURE_ROUTES = Object.freeze({
   chat: ['StudentMessages', 'ExpertMessages'],
+  'guest.learning': ['GuestLearning', 'GuestLearningTopic'],
   'student.topics': ['StudentTopics', 'StudentTopicDetail', 'StudentPathDetail'],
   'student.pronunciation': ['StudentPronunciation', 'StudentPronunciationPractice'],
   'student.teachers': ['StudentTeacherDirectory'],

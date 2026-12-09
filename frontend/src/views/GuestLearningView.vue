@@ -3,10 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import AppHeader from '../components/common/AppHeader.vue'
 import Footer from '../components/common/Footer.vue'
+import FeatureMaintenancePanel from '../components/common/FeatureMaintenancePanel.vue'
 import GuestSignupCta from '../components/guest-learning/GuestSignupCta.vue'
 import PronunciationPractice from '../components/guest-learning/PronunciationPractice.vue'
 import TopicSelection from '../components/guest-learning/TopicSelection.vue'
 import { fetchGuestTopic } from '../services/guestLearningService'
+import { FEATURE_STATES } from '../config/systemFeatures'
+import { authStore } from '../stores/authStore'
+import { systemStatusStore } from '../stores/systemStatusStore'
 
 const route = useRoute()
 const topicSlug = computed(() => route.params.topicSlug)
@@ -14,11 +18,16 @@ const topic = ref(null)
 const loading = ref(false)
 const state = ref('') // '' | 'locked' | 'not-found' | 'error'
 const lockedTitle = ref('')
+// Admin đặt «Học thử» ở trạng thái Bảo trì (hoặc cả hệ thống bảo trì) → hiện khối bảo trì thay nội dung.
+const maintenance = computed(() => authStore.role !== 'ADMIN' && (
+  systemStatusStore.featureState('guest.learning', 'GUEST') === FEATURE_STATES.MAINTENANCE
+  || systemStatusStore.isSystemMaintenance(authStore.role)
+))
 
 async function loadTopic() {
   topic.value = null
   state.value = ''
-  if (!topicSlug.value) return
+  if (!topicSlug.value || maintenance.value) return
   loading.value = true
   try {
     topic.value = await fetchGuestTopic(topicSlug.value)
@@ -37,14 +46,15 @@ async function loadTopic() {
   }
 }
 
-watch(topicSlug, loadTopic, { immediate: true })
+watch([topicSlug, maintenance], loadTopic, { immediate: true })
 </script>
 
 <template>
   <div class="min-h-screen w-full overflow-x-clip bg-kids-bg">
     <AppHeader />
     <main>
-      <TopicSelection v-if="!topicSlug" />
+      <FeatureMaintenancePanel v-if="maintenance" feature="guest.learning" class="py-16" />
+      <TopicSelection v-else-if="!topicSlug" />
       <div v-else-if="loading" class="mx-auto max-w-[1050px] space-y-4 px-4 py-10" aria-busy="true">
         <div class="h-24 animate-pulse rounded-3xl bg-white/70"></div>
         <div class="h-72 animate-pulse rounded-3xl bg-white/70"></div>

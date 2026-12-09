@@ -36,7 +36,7 @@ describe('guestProgress', () => {
     apiClient.post.mockResolvedValue({ data: { imported: 1, words: ['mèo'] } })
 
     await expect(importGuestProgressIfAny()).resolves.toEqual({ imported: 1, words: ['mèo'] })
-    expect(apiClient.post).toHaveBeenCalledWith('/student/guest-progress/import', { receipts: ['r90'] })
+    expect(apiClient.post).toHaveBeenCalledWith('/student/guest-progress/import', { receipts: ['r90'], guest_id: expect.any(String) })
     expect(getGuestPracticedCount()).toBe(0)
     await expect(importGuestProgressIfAny()).resolves.toBeNull()
   })

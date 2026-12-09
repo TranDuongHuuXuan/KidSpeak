@@ -37,9 +37,16 @@ class BannerUpdate(BaseModel):
     dismissible: Optional[bool] = None
 
 
+class GuestLearningUpdate(BaseModel):
+    lesson_ids: Optional[list[int]] = Field(None, max_length=50)
+    words_per_topic: Optional[int] = None
+    daily_scores: Optional[int] = None
+
+
 class SystemSettingsUpdate(BaseModel):
     maintenance: Optional[MaintenanceUpdate] = None
     account: Optional[AccountUpdate] = None
     security: Optional[SecurityUpdate] = None
     banner: Optional[BannerUpdate] = None
+    guest_learning: Optional[GuestLearningUpdate] = None
     features: Optional[dict[str, FeatureUpdate]] = None

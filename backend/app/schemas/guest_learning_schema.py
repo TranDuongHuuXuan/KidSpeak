@@ -69,8 +69,44 @@ class GuestScoreResult(BaseModel):
 
 class GuestProgressImportSchema(BaseModel):
     receipts: list[str] = Field(default_factory=list, max_length=200)
+    guest_id: Optional[str] = Field(None, max_length=64, description="Mã khách ngẫu nhiên của trình duyệt (thống kê).")
 
 
 class GuestProgressImportResult(BaseModel):
     imported: int
     words: list[str]
+
+
+class GuestAdminLesson(BaseModel):
+    id: int
+    title: str
+    category_name: Optional[str] = None
+    level: Optional[str] = None
+    word_count: int
+
+
+class GuestDailyStat(BaseModel):
+    date: str
+    scores: int
+    guests: int
+    signups: int
+
+
+class GuestTopTopic(BaseModel):
+    lesson_id: int
+    title: str
+    scores: int
+    guests: int
+    average_score: float
+
+
+class GuestLearningStats(BaseModel):
+    days: int
+    scores: int = Field(description="Số lượt chấm của khách.")
+    guests: int = Field(description="Số khách đã học thử (theo mã trình duyệt).")
+    converted: int = Field(description="Số khách học thử rồi lưu kết quả vào tài khoản học sinh.")
+    imports: int
+    conversion_rate: float = Field(description="converted / guests (%).")
+    average_score: Optional[float] = None
+    daily: list[GuestDailyStat]
+    top_topics: list[GuestTopTopic]

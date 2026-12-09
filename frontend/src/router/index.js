@@ -27,7 +27,7 @@ import NewsPage from '../views/news/NewsPage.vue'
 import NewsDetailPage from '../views/news/NewsDetailPage.vue'
 import { authStore } from '../stores/authStore'
 import { systemStatusStore } from '../stores/systemStatusStore'
-import { systemAccessRedirect } from './systemAccess'
+import { guestFeatureRedirect, systemAccessRedirect } from './systemAccess'
 
 const routes = [
   {
@@ -136,6 +136,7 @@ const routes = [
       { path: 'lessons', name: 'AdminLessons', component: AdminLessons, meta: { title: 'Kiểm duyệt bài học' } },
       { path: 'notifications', name: 'AdminNotifications', component: AdminNotifications, meta: { title: 'Thông báo hệ thống' } },
       { path: 'settings', name: 'AdminSettings', component: AdminSettings, meta: { title: 'Cấu hình hệ thống' } },
+      { path: 'guest-learning', name: 'AdminGuestLearning', component: () => import('../views/admin/AdminGuestLearning.vue'), meta: { title: 'Học thử' } },
       { path: 'resource-review', name: 'AdminResourceReview', component: () => import('../views/admin/AdminResourceReview.vue'), meta: { title: 'Duyệt kho học liệu' } },
       { path: 'summary', name: 'AdminSummary', component: AdminSummary, meta: { title: 'Tổng hợp' } },
     ],
@@ -207,6 +208,9 @@ router.beforeEach(async (to) => {
     const redirect = await systemAccessRedirect(to)
     if (redirect) return redirect
   }
+
+  const guestRedirect = await guestFeatureRedirect(to)
+  if (guestRedirect) return guestRedirect
 
   document.title = to.meta.title
     ? `${to.meta.title} | KidSpeak`

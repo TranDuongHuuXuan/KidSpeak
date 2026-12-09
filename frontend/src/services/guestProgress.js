@@ -7,6 +7,21 @@ import { API_ENDPOINTS } from '../config/apiEndpoints'
  * học sinh, các biên nhận được gửi lên để lưu vào tài khoản (máy chủ kiểm tra chữ ký).
  */
 const STORAGE_KEY = 'kidspeak:guest-progress:v1'
+const GUEST_ID_KEY = 'kidspeak:guest-id'
+
+/** Mã khách ngẫu nhiên của trình duyệt — chỉ để Admin đếm số khách học thử và tỉ lệ đăng ký. */
+export function getGuestId() {
+  try {
+    let id = localStorage.getItem(GUEST_ID_KEY)
+    if (!id || !/^[A-Za-z0-9-]{8,64}$/.test(id)) {
+      id = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+      localStorage.setItem(GUEST_ID_KEY, id)
+    }
+    return id
+  } catch {
+    return null
+  }
+}
 
 function read() {
   try {
@@ -76,7 +91,7 @@ export function importGuestProgressIfAny() {
   const receipts = Object.values(read().words).map((item) => item.receipt).filter(Boolean)
   if (!receipts.length) return Promise.resolve(null)
   importing = apiClient
-    .post(API_ENDPOINTS.GUEST_PROGRESS_IMPORT, { receipts })
+    .post(API_ENDPOINTS.GUEST_PROGRESS_IMPORT, { receipts, guest_id: getGuestId() })
     .then((response) => {
       clearGuestProgress()
       return response?.data || { imported: 0, words: [] }

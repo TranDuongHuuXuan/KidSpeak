@@ -4,6 +4,8 @@ Giai đoạn 1: bảo trì toàn hệ thống + trạng thái từng chức năn
 Giai đoạn 2: cấu hình tài khoản (cho phép đăng ký, cho phép gửi yêu cầu làm giáo viên),
 bảo mật (độ dài mật khẩu tối thiểu, thời lượng phiên đăng nhập) và Tin nhắn dùng chung (role "ALL").
 Giai đoạn 3: banner thông báo hệ thống (nội dung, màu, đối tượng, thời gian hiển thị, cho phép ẩn).
+Học thử: chức năng "guest.learning" (role GUEST — khách chưa đăng nhập, kiểm tra ở controller /guest vì
+middleware không xác thực khách) + cấu hình guest_learning (chủ đề mở, số từ mỗi chủ đề, lượt chấm / ngày).
 
 Mỗi chức năng của học sinh / giáo viên có 3 trạng thái:
     active       — hoạt động bình thường
@@ -42,6 +44,7 @@ CODE_REGISTRATION_DISABLED = "REGISTRATION_DISABLED"
 CODE_TEACHER_REQUESTS_DISABLED = "TEACHER_REQUESTS_DISABLED"
 
 ROLE_ALL = "ALL"  # chức năng dùng chung cho học sinh và giáo viên (vd. Tin nhắn)
+ROLE_GUEST = "GUEST"  # khách chưa đăng nhập (Học thử)
 
 BANNER_TONES = ("info", "warning", "success")
 BANNER_AUDIENCES = ("ALL", "STUDENT", "EXPERT")  # ALL = mọi người, kể cả khách chưa đăng nhập
@@ -49,6 +52,11 @@ BANNER_MESSAGE_MAX = 300
 
 PASSWORD_MIN_LENGTH_RANGE = (8, 32)
 SESSION_MINUTES_RANGE = (15, 30 * 24 * 60)  # 15 phút – 30 ngày
+
+GUEST_WORDS_PER_TOPIC_RANGE = (1, 20)
+GUEST_DAILY_SCORES_RANGE = (1, 200)
+GUEST_MAX_TOPICS = 12
+GUEST_DEFAULT_TOPICS = 3  # chưa chọn chủ đề nào → mở các chủ đề đầu tiên
 
 DEFAULT_SYSTEM_MESSAGE = "Hệ thống đang bảo trì để nâng cấp. Vui lòng quay lại sau."
 
@@ -85,6 +93,12 @@ FEATURES: tuple[Feature, ...] = (
         "chat", ROLE_ALL, "Tin nhắn",
         "Trò chuyện giữa học sinh, giáo viên và Admin (cả API lẫn kết nối realtime).",
         (ApiRule(r"^/chat(/|$)"),),
+    ),
+    # ── Khách ───────────────────────────────────────────────────────────────
+    Feature(
+        "guest.learning", ROLE_GUEST, "Học thử",
+        "Khách chưa đăng nhập học thử các chủ đề mở và được AI chấm phát âm (có giới hạn lượt).",
+        (ApiRule(r"^/guest(/|$)"),),
     ),
     # ── Học sinh ────────────────────────────────────────────────────────────
     Feature(
@@ -178,8 +192,19 @@ def default_config() -> dict:
             "dismissible": True,
             "revision": 0,  # tăng mỗi lần đổi banner → banner mới hiện lại cả với người đã bấm ẩn
         },
+        "guest_learning": {"lesson_ids": [], "words_per_topic": 5, "daily_scores": 15},
         "features": {feature.key: {"state": STATE_ACTIVE, "message": ""} for feature in FEATURES},
     }
+
+
+def _lesson_id_list(value) -> list[int]:
+    """Danh sách id bài học không trùng, giữ thứ tự Admin chọn."""
+    result: list[int] = []
+    for item in value if isinstance(value, list) else []:
+        if isinstance(item, bool) or not isinstance(item, int) or item <= 0 or item in result:
+            continue
+        result.append(item)
+    return result[:GUEST_MAX_TOPICS]
 
 
 def _normalize(raw: dict | None) -> dict:
@@ -222,6 +247,17 @@ def _normalize(raw: dict | None) -> dict:
         current["ends_at"] = banner.get("ends_at") or None
         current["dismissible"] = banner.get("dismissible", True) is not False
         current["revision"] = _clamp_int(banner.get("revision"), 0, 2**31 - 1, 0)
+
+    guest = raw.get("guest_learning")
+    if isinstance(guest, dict):
+        defaults = config["guest_learning"]
+        config["guest_learning"] = {
+            "lesson_ids": _lesson_id_list(guest.get("lesson_ids")),
+            "words_per_topic": _clamp_int(
+                guest.get("words_per_topic"), *GUEST_WORDS_PER_TOPIC_RANGE, defaults["words_per_topic"]
+            ),
+            "daily_scores": _clamp_int(guest.get("daily_scores"), *GUEST_DAILY_SCORES_RANGE, defaults["daily_scores"]),
+        }
 
     features = raw.get("features")
     if isinstance(features, dict):
@@ -352,6 +388,10 @@ class SystemSettingsService:
         if banner is not None:
             config["banner"] = self._merge_banner(config["banner"], banner)
 
+        guest = payload.get("guest_learning")
+        if guest is not None:
+            config["guest_learning"] = self._merge_guest_learning(db, config["guest_learning"], guest)
+
         features = payload.get("features")
         if features is not None:
             unknown = [key for key in features if key not in FEATURES_BY_KEY]
@@ -374,6 +414,43 @@ class SystemSettingsService:
         db.refresh(row)
         self.invalidate()
         return self.admin_view(db)
+
+    @staticmethod
+    def _merge_guest_learning(db: Session, current: dict, changes: dict) -> dict:
+        merged = dict(current)
+        ranges = {
+            "words_per_topic": (GUEST_WORDS_PER_TOPIC_RANGE, "Số từ học thử mỗi chủ đề phải từ {} đến {}."),
+            "daily_scores": (GUEST_DAILY_SCORES_RANGE, "Số lượt chấm thử mỗi ngày phải từ {} đến {}."),
+        }
+        for key, ((low, high), message) in ranges.items():
+            value = changes.get(key)
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+                raise SystemSettingsError(message.format(low, high))
+            merged[key] = value
+
+        lesson_ids = changes.get("lesson_ids")
+        if lesson_ids is not None:
+            if len(set(lesson_ids)) > GUEST_MAX_TOPICS:
+                raise SystemSettingsError(f"Chỉ chọn tối đa {GUEST_MAX_TOPICS} chủ đề học thử.")
+            ids = _lesson_id_list(lesson_ids)
+            if ids:
+                from app.models.lesson import Lesson  # tránh import vòng
+
+                open_ids = {
+                    row.id for row in db.query(Lesson.id).filter(
+                        Lesson.id.in_(ids), Lesson.approval_status == "approved", Lesson.is_active.is_(True),
+                    )
+                }
+                missing = [lesson_id for lesson_id in ids if lesson_id not in open_ids]
+                if missing:
+                    raise SystemSettingsError(
+                        "Chỉ chọn được bài học đã duyệt và đang mở. Không hợp lệ: "
+                        + ", ".join(str(item) for item in missing) + "."
+                    )
+            merged["lesson_ids"] = ids
+        return merged
 
     @staticmethod
     def _merge_banner(current: dict, changes: dict) -> dict:

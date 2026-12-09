@@ -1,18 +1,25 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import logo from '../../assets/logo_project.png'
+import { FEATURE_STATES } from '../../config/systemFeatures'
+import { systemStatusStore } from '../../stores/systemStatusStore'
 
 const route = useRoute()
 const mobileMenuOpen = ref(false)
 
-const navigationItems = [
+// Admin tắt chức năng «Học thử» → ẩn các nút dẫn vào trang học thử.
+onMounted(() => { void systemStatusStore.load() })
+const guestLearningOn = computed(() => systemStatusStore.featureState('guest.learning', 'GUEST') !== FEATURE_STATES.OFF)
+
+const allNavigationItems = [
   { label: 'Thông tin', to: { path: '/about', hash: '#about' }, hash: '#about' },
   { label: 'Liên lạc', to: { path: '/', hash: '#contact' }, hash: '#contact' },
   { label: 'Nghiên cứu', to: { path: '/', hash: '#research' }, hash: '#research' },
   { label: 'Tin tức', to: { name: 'News' } },
   { label: 'Bắt đầu học', to: { name: 'GuestLearning' } },
 ]
+const navigationItems = computed(() => allNavigationItems.filter((item) => guestLearningOn.value || item.to.name !== 'GuestLearning'))
 
 watch(
   () => route.fullPath,
@@ -81,6 +88,7 @@ watch(
         </button>
 
         <RouterLink
+          v-if="guestLearningOn"
           :to="{ name: 'GuestLearning' }"
           class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-xl bg-kids-secondary px-5 text-sm font-semibold text-kids-text outline-none transition duration-200 hover:brightness-95 focus-visible:ring-4 focus-visible:ring-kids-secondary/40 active:scale-[0.98] sm:text-[15px]"
         >
@@ -152,6 +160,7 @@ watch(
             Sign in
           </RouterLink>
           <RouterLink
+            v-if="guestLearningOn"
             :to="{ name: 'GuestLearning' }"
             class="flex h-11 flex-1 items-center justify-center rounded-xl bg-kids-secondary px-4 text-sm font-semibold text-kids-text transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-kids-secondary/40 active:scale-[0.98]"
           >

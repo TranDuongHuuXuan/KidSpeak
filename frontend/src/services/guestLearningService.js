@@ -1,5 +1,6 @@
 import apiClient from '../api/axios'
 import { API_ENDPOINTS } from '../config/apiEndpoints'
+import { getGuestId } from './guestProgress'
 
 /**
  * Học thử cho khách (không cần đăng nhập) — chủ đề = bài học đã duyệt trong hệ thống.
@@ -94,8 +95,10 @@ export async function scoreGuestWord(vocabularyId, blob) {
   if (!blob?.size) throw new Error('Bé hãy ghi âm trước khi chấm điểm nhé.')
   const form = new FormData()
   form.append('file', blob, recordingFileName(blob))
+  const guestId = getGuestId()
   const response = await apiClient.post(`${API_ENDPOINTS.GUEST_PRONUNCIATION}/${vocabularyId}/score`, form, {
     skipAuth: true,
+    headers: guestId ? { 'X-Guest-Id': guestId } : undefined,
     timeout: SCORING_TIMEOUT_MS,
   })
   const data = response.data

@@ -14,6 +14,20 @@ function dashboardRoute() {
  * Chức năng đang BẢO TRÌ không chuyển hướng: vẫn vào đúng đường dẫn, layout giữ sidebar + header
  * và thay nội dung trang bằng khối thông báo bảo trì (xem FeatureMaintenancePanel).
  */
+/**
+ * Trang công khai thuộc chức năng của khách (Học thử): Admin tắt → về trang chủ kèm thông báo.
+ * Bảo trì thì vẫn vào trang, trang tự hiển thị khối bảo trì.
+ */
+export async function guestFeatureRedirect(to) {
+  const featureKey = featureForRoute(to.name)
+  if (!featureKey || authStore.role === 'ADMIN') return null
+  await systemStatusStore.load()
+  const feature = systemStatusStore.feature(featureKey)
+  if (feature?.role !== 'GUEST' || systemStatusStore.featureState(featureKey, 'GUEST') !== FEATURE_STATES.OFF) return null
+  toast.info('Chức năng hiện không khả dụng', feature.message || `«${feature.label}» đang tạm tắt.`)
+  return authStore.dashboardName ? { name: authStore.dashboardName } : { name: 'Home' }
+}
+
 export async function systemAccessRedirect(to) {
   const role = authStore.role
   if (role === 'ADMIN') return to.name === 'Maintenance' ? dashboardRoute() : null

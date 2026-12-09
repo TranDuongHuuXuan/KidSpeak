@@ -8,6 +8,7 @@ import { computed, onMounted, ref } from 'vue'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import AdminPageShell from '../../components/admin/AdminPageShell.vue'
 import { fetchAdminDashboard, formatVietnamTime } from '../../services/adminSummaryService'
+import { adminGuestLearningService } from '../../services/adminGuestLearningService'
 
 const ACTIVITY_LIMIT = 6
 
@@ -29,6 +30,22 @@ async function loadDashboard() {
 }
 
 onMounted(loadDashboard)
+
+// ── Học thử của khách (30 ngày) — lỗi thì ẩn thẻ, không ảnh hưởng phần còn lại ─────
+const guestStats = ref(null)
+onMounted(async () => {
+  try {
+    guestStats.value = await adminGuestLearningService.stats(30)
+  } catch (error) {
+    console.error('Không thể tải thống kê học thử.', error)
+  }
+})
+const guestFigures = computed(() => [
+  { label: 'Lượt chấm', value: guestStats.value?.scores ?? 0 },
+  { label: 'Khách học thử', value: guestStats.value?.guests ?? 0 },
+  { label: 'Khách đã đăng ký', value: guestStats.value?.converted ?? 0 },
+  { label: 'Tỉ lệ chuyển đổi', value: `${guestStats.value?.conversion_rate ?? 0}%` },
+])
 
 const users = computed(() => dashboard.value?.users || null)
 const contentStats = computed(() => dashboard.value?.stats || null)
@@ -175,6 +192,22 @@ const activityItems = computed(() => {
           <p class="mt-3 text-xs text-slate-400">{{ stat.note }}</p>
         </article>
       </div>
+
+      <article v-if="guestStats" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" data-test="guest-learning-card">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-slate-800">Học thử của khách · 30 ngày</h3>
+            <p class="mt-1 text-xs text-slate-500">Khách đã đăng ký = học thử rồi lưu kết quả vào tài khoản học sinh.</p>
+          </div>
+          <RouterLink :to="{ name: 'AdminGuestLearning' }" class="text-sm font-semibold text-admin-cta hover:underline">Xem chi tiết</RouterLink>
+        </div>
+        <dl class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div v-for="item in guestFigures" :key="item.label" class="rounded-xl bg-slate-50 p-3">
+            <dt class="text-xs font-semibold text-slate-500">{{ item.label }}</dt>
+            <dd class="mt-1 text-2xl font-extrabold text-slate-800">{{ item.value }}</dd>
+          </div>
+        </dl>
+      </article>
 
       <div class="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.8fr)]">
         <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

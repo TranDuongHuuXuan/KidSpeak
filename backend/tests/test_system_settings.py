@@ -151,7 +151,7 @@ class SystemSettingsApiTests(unittest.TestCase):
         self.assertEqual(data["features"]["student.pronunciation"], {"state": "maintenance", "message": "Nâng cấp AI"})
         self.assertEqual(data["updated_by"]["id"], self.ids["admin"])
         self.assertTrue(data["updated_at"].endswith("Z"))
-        self.assertEqual(len(data["catalog"]), 10)
+        self.assertEqual(len(data["catalog"]), 11)
 
         response = client.put("/api/admin/settings", json={
             "maintenance": {"enabled": True, "message": "Bảo trì máy chủ", "until": "2026-12-10T10:00:00+07:00"},

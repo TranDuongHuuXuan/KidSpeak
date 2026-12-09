@@ -10,9 +10,14 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.controller.guest_learning_controller import guest_learning_router, guest_progress_router
+from app.controller.guest_learning_controller import (
+    admin_guest_learning_router,
+    guest_learning_router,
+    guest_progress_router,
+)
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.models.guest_learning_event import GuestLearningEvent
 from app.models.lesson import Lesson
 from app.models.lesson_category import LessonCategory
 from app.models.practice_detail import PracticeDetail
@@ -20,6 +25,7 @@ from app.models.practice_session import PracticeSession
 from app.models.vocabulary import Vocabulary
 from app.service import guest_learning_service as svc
 from app.service.pronunciation_scoring_service import AIScoringClient, pronunciation_scoring_service
+from app.service.system_settings_service import system_settings_service
 from tests.chat_fixtures import load_user, make_session_factory, seed_users
 from tests.test_student_pronunciation_api import ai_result
 
@@ -58,6 +64,7 @@ class GuestLearningApiTests(unittest.TestCase):
         db.add(Vocabulary(lesson_id=empty.id, word="con gà", approval_status="pending"))
         db.commit()
         self.student = load_user(db, self.ids["student"])
+        self.admin = load_user(db, self.ids["admin"])
         db.close()
         self.Session = Session
         self.addCleanup(Session.kw["bind"].dispose)
@@ -82,6 +89,7 @@ class GuestLearningApiTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(guest_learning_router, prefix="/api")
         app.include_router(guest_progress_router, prefix="/api")
+        app.include_router(admin_guest_learning_router, prefix="/api")
 
         def override_db():
             session = Session()
@@ -91,12 +99,30 @@ class GuestLearningApiTests(unittest.TestCase):
                 session.close()
 
         app.dependency_overrides[get_db] = override_db
-        app.dependency_overrides[get_current_user] = lambda: self.student
+        self.current = self.student
+        app.dependency_overrides[get_current_user] = lambda: self.current
+        system_settings_service.invalidate()
+        self.addCleanup(system_settings_service.invalidate)
         self.client = TestClient(app)
 
-    def score(self, vocab_id, data=b"fake-webm"):
+    def score(self, vocab_id, data=b"fake-webm", guest_id="khach-0001"):
         return self.client.post(f"/api/guest/pronunciation/{vocab_id}/score",
-                                files={"file": ("rec.webm", data, "audio/webm")})
+                                files={"file": ("rec.webm", data, "audio/webm")},
+                                headers={"X-Guest-Id": guest_id} if guest_id else {})
+
+    def configure(self, **payload):
+        db = self.Session()
+        try:
+            return system_settings_service.update(db, payload, self.admin)
+        finally:
+            db.close()
+
+    def events(self):
+        db = self.Session()
+        try:
+            return db.query(GuestLearningEvent).order_by(GuestLearningEvent.id).all()
+        finally:
+            db.close()
 
     # ── Nội dung ────────────────────────────────────────────────────────────
     def test_topics_open_first_three_and_lock_the_rest(self):
@@ -207,6 +233,78 @@ class GuestLearningApiTests(unittest.TestCase):
         # Gửi lại lần nữa không tạo bản sao
         again = self.client.post("/api/student/guest-progress/import", json={"receipts": receipts})
         self.assertEqual(again.json()["data"]["imported"], 0)
+
+
+    # ── Cấu hình của Admin ──────────────────────────────────────────────────
+    def test_admin_chooses_topics_words_and_daily_quota(self):
+        chosen = [self.lesson_ids[3], self.lesson_ids[1]]
+        self.configure(guest_learning={"lesson_ids": chosen, "words_per_topic": 1, "daily_scores": 2})
+        topics = self.client.get("/api/guest/topics").json()["data"]
+        # Chủ đề Admin chọn hiện trước, đúng thứ tự đã chọn; các chủ đề khác bị khóa
+        self.assertEqual([t["id"] for t in topics["topics"]][:2], chosen)
+        self.assertEqual([t["id"] for t in topics["topics"] if t["free"]], chosen)
+        self.assertEqual(topics["quota"], {"limit": 2, "remaining": 2})
+        self.assertEqual(self.client.get(f"/api/guest/topics/{self.lesson_ids[0]}").json()["code"], "TOPIC_LOCKED")
+
+        detail = self.client.get(f"/api/guest/topics/{chosen[0]}").json()["data"]
+        self.assertEqual((len(detail["words"]), detail["locked_word_count"]), (1, 1))
+        first, second = self.word_ids[chosen[0]]
+        self.assertEqual(self.score(second).json()["code"], "WORD_NOT_AVAILABLE")
+        self.assertEqual(self.score(first).status_code, 200)
+        self.assertEqual(self.score(first).status_code, 200)
+        self.assertEqual(self.score(first).json()["code"], "GUEST_QUOTA_EXCEEDED")
+
+    def test_invalid_admin_settings_are_rejected(self):
+        db = self.Session()
+        try:
+            for payload, text in (
+                ({"lesson_ids": [99999]}, "đã duyệt"),
+                ({"words_per_topic": 0}, "Số từ"),
+                ({"daily_scores": 500}, "lượt chấm"),
+            ):
+                with self.assertRaises(Exception) as ctx:
+                    system_settings_service.update(db, {"guest_learning": payload}, self.admin)
+                self.assertIn(text, str(ctx.exception))
+        finally:
+            db.close()
+
+    def test_feature_off_or_maintenance_blocks_guest_api(self):
+        self.configure(features={"guest.learning": {"state": "maintenance", "message": "Đang nâng cấp"}})
+        res = self.client.get("/api/guest/topics")
+        self.assertEqual((res.status_code, res.json()["code"], res.json()["message"]),
+                         (503, "FEATURE_MAINTENANCE", "Đang nâng cấp"))
+        self.configure(features={"guest.learning": {"state": "off", "message": ""}})
+        res = self.score(self.word_ids[self.lesson_ids[0]][0])
+        self.assertEqual((res.status_code, res.json()["code"]), (403, "FEATURE_DISABLED"))
+        self.assertEqual(self.ai_calls, 0)
+        # Học sinh đã đăng nhập vẫn lưu được kết quả học thử cũ
+        self.assertEqual(self.client.post("/api/student/guest-progress/import", json={"receipts": []}).status_code, 200)
+
+    # ── Thống kê ────────────────────────────────────────────────────────────
+    def test_stats_count_guests_scores_and_conversion(self):
+        words = self.word_ids[self.lesson_ids[0]]
+        receipt = self.score(words[0], guest_id="khach-0001").json()["data"]["receipt"]
+        self.score(words[1], guest_id="khach-0001")
+        self.score(words[0], guest_id="khach-0002")
+        self.score(words[0], guest_id=None)  # không có mã → băm IP
+        res = self.client.post("/api/student/guest-progress/import",
+                               json={"receipts": [receipt], "guest_id": "khach-0001"})
+        self.assertEqual(res.json()["data"]["imported"], 1)
+        self.assertTrue(all(e.guest_key.startswith(("g:", "ip:")) for e in self.events()))
+        self.assertNotIn("testclient", " ".join(e.guest_key for e in self.events()))
+
+        self.assertEqual(self.client.get("/api/admin/guest-learning/stats").status_code, 403)  # học sinh
+        self.current = self.admin
+        stats = self.client.get("/api/admin/guest-learning/stats?days=7").json()["data"]
+        self.assertEqual((stats["scores"], stats["guests"], stats["converted"], stats["imports"]), (4, 3, 1, 1))
+        self.assertEqual(stats["conversion_rate"], 33.3)
+        self.assertEqual(len(stats["daily"]), 7)
+        self.assertEqual(stats["daily"][-1]["scores"], 4)
+        self.assertEqual(stats["top_topics"][0]["lesson_id"], self.lesson_ids[0])
+
+        lessons = self.client.get("/api/admin/guest-learning/lessons").json()["data"]
+        self.assertEqual([item["id"] for item in lessons], self.lesson_ids)
+        self.assertEqual(lessons[0]["word_count"], 7)
 
 
 if __name__ == "__main__":

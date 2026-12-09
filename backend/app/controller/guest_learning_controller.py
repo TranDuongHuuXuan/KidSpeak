@@ -1,11 +1,16 @@
-"""Học thử cho khách (không cần đăng nhập) + lưu tiến độ học thử vào tài khoản học sinh.
+"""Học thử cho khách (không cần đăng nhập) + lưu tiến độ học thử vào tài khoản học sinh + quản trị.
 
 GET  /guest/topics                          chủ đề học thử (mở / khóa) + lượt chấm còn lại
 GET  /guest/topics/{lesson_id}              từ vựng học thử của một chủ đề (ảnh, audio đọc thường & đánh vần)
 POST /guest/pronunciation/{vocab_id}/score  AI chấm bản ghi âm (không lưu), trả biên nhận đã ký
 POST /student/guest-progress/import         (học sinh) lưu các biên nhận học thử vào tài khoản
+GET  /admin/guest-learning/lessons          (Admin) bài học chọn được làm chủ đề học thử
+GET  /admin/guest-learning/stats?days=30    (Admin) thống kê học thử & tỉ lệ khách đăng ký
+
+Các API /guest bỏ qua xác thực nên trạng thái chức năng «Học thử» (Hoạt động / Bảo trì / Tắt) và
+bảo trì toàn hệ thống được kiểm tra ngay tại đây, với vai trò GUEST.
 """
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -15,6 +20,8 @@ from app.core.security import require_roles
 from app.models.user import User
 from app.schemas.base_schema import DataResponse
 from app.schemas.guest_learning_schema import (
+    GuestAdminLesson,
+    GuestLearningStats,
     GuestProgressImportResult,
     GuestProgressImportSchema,
     GuestScoreResult,
@@ -22,9 +29,15 @@ from app.schemas.guest_learning_schema import (
     GuestTopicList,
 )
 from app.service.guest_learning_service import GuestLearningError, guest_learning_service
+from app.service.system_settings_service import ROLE_GUEST, system_settings_service
 
 guest_learning_router = APIRouter(prefix="/guest", tags=["Guest learning"])
 guest_progress_router = APIRouter(prefix="/student/guest-progress", tags=["Guest learning"])
+admin_guest_learning_router = APIRouter(
+    prefix="/admin/guest-learning",
+    tags=["Guest learning"],
+    dependencies=[Depends(require_roles("ADMIN"))],
+)
 
 
 def _client_key(request: Request) -> str:
@@ -40,8 +53,23 @@ def _error(error: GuestLearningError) -> JSONResponse:
     )
 
 
+def _blocked(request: Request, db: Session) -> JSONResponse | None:
+    """Học thử đang bảo trì / bị tắt, hoặc cả hệ thống đang bảo trì → phản hồi lỗi; ngược lại None."""
+    path = request.url.path
+    path = path[path.find("/guest"):]  # bỏ tiền tố /api
+    blocked = system_settings_service.check_access(
+        system_settings_service.safe_config(db), ROLE_GUEST, path, request.method,
+    )
+    if not blocked:
+        return None
+    status_code = blocked.pop("status")
+    return JSONResponse(status_code=status_code, content={"success": False, **blocked})
+
+
 @guest_learning_router.get("/topics", response_model=DataResponse[GuestTopicList], summary="Chủ đề học thử")
 def guest_topics(request: Request, db: Session = Depends(get_db)):
+    if (blocked := _blocked(request, db)) is not None:
+        return blocked
     return DataResponse(data=guest_learning_service.list_topics(db, _client_key(request)))
 
 
@@ -49,6 +77,8 @@ def guest_topics(request: Request, db: Session = Depends(get_db)):
     "/topics/{lesson_id}", response_model=DataResponse[GuestTopicDetail], summary="Từ vựng học thử của một chủ đề",
 )
 def guest_topic_detail(lesson_id: int, request: Request, db: Session = Depends(get_db)):
+    if (blocked := _blocked(request, db)) is not None:
+        return blocked
     try:
         return DataResponse(data=guest_learning_service.topic_detail(db, lesson_id, _client_key(request)))
     except GuestLearningError as error:
@@ -64,13 +94,16 @@ async def guest_score(
     vocabulary_id: int,
     request: Request,
     file: UploadFile = File(..., description="Bản ghi âm từ trình duyệt, tối đa 5 MB."),
+    x_guest_id: str | None = Header(None, max_length=64),
     db: Session = Depends(get_db),
 ):
+    if (blocked := _blocked(request, db)) is not None:
+        return blocked
     data = await file.read(settings.practice_recording_max_bytes + 1)
     try:
         result = await guest_learning_service.score(
             db, vocabulary_id, file.filename or "recording.webm", file.content_type or "", data,
-            _client_key(request),
+            _client_key(request), x_guest_id,
         )
     except GuestLearningError as error:
         return _error(error)
@@ -87,5 +120,19 @@ def import_guest_progress(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("STUDENT")),
 ):
-    result = guest_learning_service.import_progress(db, current_user, data.receipts)
+    result = guest_learning_service.import_progress(db, current_user, data.receipts, data.guest_id)
     return DataResponse(data=result, message=f"Đã lưu {result['imported']} từ học thử vào tài khoản.")
+
+
+@admin_guest_learning_router.get(
+    "/lessons", response_model=DataResponse[list[GuestAdminLesson]], summary="Bài học chọn được làm chủ đề học thử",
+)
+def admin_guest_lessons(db: Session = Depends(get_db)):
+    return DataResponse(data=guest_learning_service.admin_lessons(db))
+
+
+@admin_guest_learning_router.get(
+    "/stats", response_model=DataResponse[GuestLearningStats], summary="Thống kê học thử và tỉ lệ khách đăng ký",
+)
+def admin_guest_stats(days: int = Query(30, ge=1, le=365), db: Session = Depends(get_db)):
+    return DataResponse(data=guest_learning_service.stats(db, days))
