@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AdminIcon from './AdminIcon.vue'
 import { useCurrentAccount } from '../../composable/useCurrentAccount'
 import { fetchAdminPendingCounts } from '../../services/adminSummaryService'
+import { authStore } from '../../stores/authStore'
 
 defineProps({ title: { type: String, required: true } })
 const emit = defineEmits(['toggle-menu'])
@@ -75,6 +76,12 @@ onBeforeUnmount(() => {
   window.clearInterval(pollTimer)
   document.removeEventListener('click', closeOnOutside)
 })
+
+async function logout() {
+  if (!await authStore.logout()) return
+  open.value = false
+  router.push({ name: 'Home' })
+}
 </script>
 
 <template>
@@ -116,6 +123,15 @@ onBeforeUnmount(() => {
         <img v-if="avatarUrl" :src="avatarUrl" :alt="`Ảnh đại diện ${accountName}`" class="h-full w-full object-cover" />
         <span v-else>{{ initials }}</span>
       </div>
+      <button
+        type="button"
+        class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+        title="Đăng xuất"
+        aria-label="Đăng xuất"
+        @click="logout"
+      >
+        <AdminIcon name="logout" :size="17" /><span class="hidden md:inline">Đăng xuất</span>
+      </button>
     </div>
   </header>
 </template>
