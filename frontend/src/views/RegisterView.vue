@@ -5,11 +5,40 @@ import { authService } from '../services/authService'
 import { authStore } from '../stores/authStore'
 import { setFlashToast } from '../services/flashToast'
 import { systemStatusStore } from '../stores/systemStatusStore'
+import GoogleSignInButton from '../components/auth/GoogleSignInButton.vue'
+import { toast } from '../composable/useToast'
 
 // Admin › Cấu hình hệ thống: tạm dừng đăng ký + độ dài mật khẩu tối thiểu.
 const registrationClosed = computed(() => !systemStatusStore.state.account.allow_registration)
 const passwordMinLength = computed(() => systemStatusStore.state.security.password_min_length)
 onMounted(() => { void systemStatusStore.load() })
+
+// Đăng ký bằng Google: email mới → tạo ngay tài khoản học sinh (ngày sinh bổ sung sau ở Hồ sơ);
+// email đã có trong hệ thống → máy chủ báo "Email này đã tồn tại".
+const googleLoading = ref(false)
+
+async function handleGoogleCredential(credential) {
+  if (googleLoading.value) return
+  googleLoading.value = true
+  errors.form = ''
+  try {
+    const result = await authService.loginWithGoogle({ credential, remember: true })
+    setFlashToast(result.created
+      ? 'Đã tạo tài khoản KidSpeak bằng Google. Bạn có thể bổ sung ngày sinh trong Hồ sơ cá nhân.'
+      : 'Tài khoản Google này đã đăng ký trước đó — đã đăng nhập cho bạn.')
+    await router.replace({ name: authStore.dashboardName || 'Home' })
+  } catch (error) {
+    errors.form = error?.message || 'Không thể đăng ký bằng Google. Vui lòng thử lại.'
+    toast.error('Không thể đăng ký bằng Google', errors.form)
+  } finally {
+    googleLoading.value = false
+  }
+}
+
+function handleGoogleError(message) {
+  errors.form = message
+  toast.error('Không thể đăng ký bằng Google', message)
+}
 
 const router = useRouter()
 const form = reactive({
@@ -468,6 +497,20 @@ const inputBad = 'border-kids-cta focus:border-kids-cta'
               </svg>
               {{ loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản' }}
             </button>
+
+            <div class="flex flex-col gap-3">
+              <div class="flex items-center gap-3 text-sm text-kids-text/60" aria-hidden="true">
+                <span class="h-px flex-1 bg-kids-text/15"></span>
+                <span class="shrink-0">Hoặc</span>
+                <span class="h-px flex-1 bg-kids-text/15"></span>
+              </div>
+              <GoogleSignInButton
+                text="signup_with"
+                :disabled="loading || googleLoading || registrationClosed"
+                @credential="handleGoogleCredential"
+                @error="handleGoogleError"
+              />
+            </div>
           </form>
         </div>
 

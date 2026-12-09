@@ -137,9 +137,23 @@ class ChangePasswordService:
         return wait
 
     # ── Trạng thái ───────────────────────────────────────────────────────────
+    @staticmethod
+    def _ensure_password_account(user: User) -> None:
+        """Tài khoản tạo bằng Google không có mật khẩu → khóa đổi / tạo mật khẩu."""
+        if getattr(user, "google_id", None) or not user.password:
+            raise ChangePasswordError(
+                403, "GOOGLE_ACCOUNT",
+                "Tài khoản đăng nhập bằng Google không dùng mật khẩu nên không thể đổi hoặc tạo mật khẩu.",
+            )
+
     @classmethod
     def status(cls, db: Session, user: User) -> dict:
         now = utcnow()
+        if getattr(user, "google_id", None) or not user.password:
+            return {
+                "pending": False, "code_active": False, "expires_in": 0, "resend_after": 0,
+                "sends_left": 0, "email": mask_email(user.email), "locked": True, "locked_reason": "GOOGLE_ACCOUNT",
+            }
         rows = cls._rows_in_window(db, user.id, now)
         latest = rows[-1] if rows else None
         active = cls._active_code(db, user.id)
@@ -151,11 +165,14 @@ class ChangePasswordService:
             "resend_after": cls._resend_wait(rows, now),
             "sends_left": max(0, MAX_SENDS_PER_WINDOW - len(rows)),
             "email": mask_email(user.email),
+            "locked": False,
+            "locked_reason": None,
         }
 
     # ── Bước 1: gửi mã ───────────────────────────────────────────────────────
     @classmethod
     def send_code(cls, db: Session, user: User, current_password: str, new_password: str, confirm_password: str) -> dict:
+        cls._ensure_password_account(user)
         limiter_key = f"user:{user.id}"
         blocked = wrong_password_limiter.retry_after(limiter_key)
         if blocked is not None:
@@ -182,6 +199,7 @@ class ChangePasswordService:
     # ── Gửi lại mã ───────────────────────────────────────────────────────────
     @classmethod
     def resend(cls, db: Session, user: User) -> dict:
+        cls._ensure_password_account(user)
         now = utcnow()
         latest = (
             db.query(PasswordResetCode)
@@ -257,6 +275,7 @@ class ChangePasswordService:
     # ── Bước 2: xác nhận mã ──────────────────────────────────────────────────
     @classmethod
     def verify(cls, db: Session, user: User, code: str) -> dict:
+        cls._ensure_password_account(user)
         code = code.strip()
         if len(code) != OTP_LENGTH or not code.isascii() or not code.isdigit():
             raise ChangePasswordError(400, "INVALID_CODE_FORMAT", f"Mã xác nhận gồm {OTP_LENGTH} chữ số.")

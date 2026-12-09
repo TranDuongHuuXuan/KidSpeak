@@ -14,7 +14,10 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     full_name = Column(String(100), nullable=False)
     email = Column(String(255), nullable=False, unique=True, index=True)
-    password = Column(String(255), nullable=False)
+    # NULL với tài khoản tạo bằng Google (không có mật khẩu, không đổi / tạo mật khẩu được).
+    password = Column(String(255), nullable=True)
+    # "sub" của Google — định danh cố định của tài khoản Google (email Google có thể đổi).
+    google_id = Column(String(64), nullable=True, unique=True, index=True)
     role_id = Column(
         Integer,
         ForeignKey("roles.id", ondelete="SET NULL"),
@@ -38,6 +41,11 @@ class User(Base):
     )
 
     role = relationship("Role", back_populates="users")
+
+    @property
+    def auth_provider(self) -> str:
+        """GOOGLE: tài khoản tạo bằng Google; LOCAL: email + mật khẩu."""
+        return "GOOGLE" if self.google_id else "LOCAL"
     notifications = relationship(
         "Notification",
         back_populates="user",

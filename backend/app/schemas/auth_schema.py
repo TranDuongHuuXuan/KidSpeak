@@ -76,6 +76,12 @@ class VerifyOTPSchema(BaseModel):
     email: EmailStr = Field(..., description="Registered email")
     otp: str = Field(..., min_length=4, max_length=10, description="OTP code")
 
+class GoogleLoginSchema(BaseModel):
+    """ID token (credential) Google trả về cho nút "Sign in with Google"."""
+
+    credential: str = Field(..., min_length=20, max_length=4096)
+
+
 class LoginResponseSchema(BaseModel):
     access_token: str
     user_principal: UserSchema

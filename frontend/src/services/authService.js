@@ -19,6 +19,17 @@ export const authService = {
     return loginData
   },
 
+  /** Đăng nhập / đăng ký bằng Google: credential = ID token từ nút "Sign in with Google". */
+  async loginWithGoogle({ credential, remember = true }) {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.GOOGLE, { credential }, { skipAuth: true })
+    const loginData = response?.data
+    if (!loginData?.access_token || !loginData?.user_principal) {
+      throw new Error('Phản hồi đăng nhập không có thông tin phiên hợp lệ.')
+    }
+    authStore.setSession(loginData.access_token, loginData.user_principal, remember)
+    return { ...loginData, created: response?.code === '201' }
+  },
+
   async getCurrentUser() {
     const response = await apiClient.get(API_ENDPOINTS.AUTH.ME)
     if (!response?.data?.id || !response.data.role_name) {

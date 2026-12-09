@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -8,19 +8,21 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.logger import logger
 from app.core.security import get_current_user, normalize_role_name
-from app.schemas.auth_schema import RegisterSchema, LoginSchema, LoginResponseSchema
+from app.schemas.auth_schema import GoogleLoginSchema, RegisterSchema, LoginSchema, LoginResponseSchema
 from app.schemas.base_schema import DataResponse
 from app.schemas.user_schema import UserProfileUpdateSchema, UserSchema
 from app.models.user import User
 from app.service.auth_service import (
     AuthService,
     AccountDisabledError,
+    GoogleAccountPasswordLoginError,
     InactiveAccountError,
     InvalidCredentialsError,
     RegistrationConflictError,
 )
 from app.service.auth_service import AuthService
 from app.service.system_settings_service import system_settings_service
+from app.service.google_auth_service import GoogleAuthError, google_auth_service
 
 auth_router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -118,6 +120,16 @@ async def login(
             detail="Email hoặc mật khẩu không chính xác.",
         )
 
+    except GoogleAccountPasswordLoginError:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "success": False,
+                "code": "GOOGLE_ACCOUNT",
+                "message": "Tài khoản này được tạo bằng Google. Vui lòng bấm «Đăng nhập với Google».",
+            },
+        )
+
     except AccountDisabledError:
         return JSONResponse(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -140,6 +152,43 @@ async def login(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Không thể đăng nhập lúc này. Vui lòng thử lại sau.",
         )
+
+
+@auth_router.post(
+    "/google",
+    response_model=DataResponse[LoginResponseSchema],
+    status_code=status.HTTP_200_OK,
+    summary="Đăng nhập / đăng ký bằng Google",
+    description=(
+        "Nhận ID token từ nút Sign in with Google, xác minh với Google rồi đăng nhập. "
+        "Email mới → tạo tài khoản học sinh; email đã có tài khoản mật khẩu → 409 EMAIL_EXISTS."
+    ),
+)
+def login_with_google(data: GoogleLoginSchema, request: Request, db: Session = Depends(get_db)):
+    client_key = request.client.host if request.client else ""
+    try:
+        result = google_auth_service.login(db, data.credential, client_key)
+    except GoogleAuthError as error:
+        headers = {"Retry-After": "60"} if error.status_code == 429 else None
+        return JSONResponse(
+            status_code=error.status_code,
+            content={"success": False, "code": error.code, "message": error.message, **error.extra},
+            headers=headers,
+        )
+    except Exception:
+        db.rollback()
+        logger.error("Unexpected error while signing in with Google.")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Không thể đăng nhập bằng Google lúc này. Vui lòng thử lại sau.",
+        )
+
+    user_principal = UserSchema.model_validate(result["user"]).model_copy(update={"role_name": result["role_name"]})
+    return DataResponse.custom_response(
+        data=LoginResponseSchema(access_token=result["access_token"], user_principal=user_principal),
+        code="201" if result["created"] else "200",
+        message="Đã tạo tài khoản bằng Google." if result["created"] else "Login successfully",
+    )
 
 
 @auth_router.get(

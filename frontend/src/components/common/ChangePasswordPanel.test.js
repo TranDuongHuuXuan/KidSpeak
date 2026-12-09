@@ -136,4 +136,24 @@ describe('ChangePasswordPanel', () => {
     expect(otp().attributes('disabled')).toBeUndefined()
     expect(wrapper.text()).toContain('Gửi lại mã (60s)')
   })
+
+  it('khóa đổi mật khẩu với tài khoản đăng nhập bằng Google (máy chủ báo locked)', async () => {
+    authService.getChangePasswordStatus.mockResolvedValue({ ...idle, locked: true, locked_reason: 'GOOGLE_ACCOUNT' })
+    const wrapper = mount(ChangePasswordPanel)
+    await flushPromises()
+    expect(wrapper.find('[data-test="password-locked"]').text()).toContain('Google')
+    expect(wrapper.find('form').exists()).toBe(false)
+  })
+
+  it('tài khoản Google (auth_provider) → khóa ngay, không gọi API', async () => {
+    authStore.user = { auth_provider: 'GOOGLE' }
+    try {
+      const wrapper = mount(ChangePasswordPanel)
+      await flushPromises()
+      expect(wrapper.find('[data-test="password-locked"]').exists()).toBe(true)
+      expect(authService.getChangePasswordStatus).not.toHaveBeenCalled()
+    } finally {
+      delete authStore.user
+    }
+  })
 })

@@ -24,6 +24,8 @@ class ChangePasswordStatusSchema(BaseModel):
     resend_after: int = Field(description="Số giây phải chờ trước khi được gửi lại mã.")
     sends_left: int = Field(description="Số lần gửi mã còn lại trong 1 giờ.")
     email: str = Field(description="Email nhận mã (đã che bớt).")
+    locked: bool = Field(default=False, description="True: tài khoản không đổi được mật khẩu (vd. đăng nhập bằng Google).")
+    locked_reason: str | None = Field(default=None, description="GOOGLE_ACCOUNT khi tài khoản tạo bằng Google.")
 
 
 class ChangePasswordResultSchema(BaseModel):

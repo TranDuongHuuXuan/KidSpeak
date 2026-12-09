@@ -33,3 +33,5 @@ minio==7.2.18
 Pillow==12.0.0
 python-multipart==0.0.20
 httpx==0.28.1
+google-auth==2.63.4
+requests==2.34.2
