@@ -7,6 +7,7 @@ from starlette.responses import JSONResponse
 
 from app.config.config import settings
 from app.controller.auth_controller import auth_router
+from app.controller.change_password_controller import change_password_router
 from app.controller.lesson_controller import lesson_router
 from app.controller.media_controller import media_router
 from app.controller.expert_upgrade_controller import upgrade_router
@@ -100,12 +101,20 @@ async def handle_request_validation_error(
         ),
         "date_of_birth": "Ngày sinh phải theo định dạng YYYY-MM-DD.",
         "otp": "Mã OTP phải có từ 4 đến 10 ký tự.",
+        "code": "Mã xác nhận gồm 6 chữ số.",
+        "current_password": "Mật khẩu hiện tại không hợp lệ.",
+        "new_password": "Mật khẩu mới không hợp lệ.",
+        "confirm_password": "Mật khẩu nhập lại không hợp lệ.",
     }
     field_labels = {
         "full_name": "họ và tên",
         "email": "email",
         "password": "mật khẩu",
         "date_of_birth": "ngày sinh",
+        "code": "mã xác nhận",
+        "current_password": "mật khẩu hiện tại",
+        "new_password": "mật khẩu mới",
+        "confirm_password": "mật khẩu nhập lại",
     }
     messages = []
     for error in exc.errors():
@@ -133,6 +142,7 @@ async def handle_request_validation_error(
 
 
 app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(change_password_router, prefix=API_PREFIX)
 app.include_router(media_router, prefix=API_PREFIX)
 app.include_router(lesson_router, prefix=API_PREFIX)
 app.include_router(upgrade_router, prefix=API_PREFIX)

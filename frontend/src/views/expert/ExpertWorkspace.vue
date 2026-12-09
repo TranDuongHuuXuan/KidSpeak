@@ -8,6 +8,7 @@ import { authService } from '../../services/authService'
 import { mediaStorageService } from '../../services/mediaStorageService'
 import { expertStudentService } from '../../services/expertStudentService'
 import AppPagination from '../../components/common/AppPagination.vue'
+import ChangePasswordPanel from '../../components/common/ChangePasswordPanel.vue'
 import { toast } from '../../composable/useToast'
 import { initialsOf, roleLabelOf, useCurrentAccount } from '../../composable/useCurrentAccount'
 import { authStore } from '../../stores/authStore'
@@ -27,6 +28,7 @@ const account = useCurrentAccount()
 const profileImage = account.avatarUrl
 const profileLoading = ref(false)
 const profileSaving = ref(false)
+const changePasswordOpen = ref(false)
 // Danh sách học viên đang học (GET /expert/students)
 const students = ref([])
 const studentsTotal = ref(0)
@@ -410,6 +412,18 @@ function ttsNotice() {
         <p class="mt-2 text-[11px] text-slate-400">Ảnh JPEG, PNG hoặc WebP, tối đa 2 MB. Được lưu riêng tư trên MinIO.</p>
         <h3 class="mt-4 font-bold text-slate-800">{{ profile.name || 'Chưa cập nhật tên' }}</h3><p class="mt-1 text-xs text-slate-500">{{ profile.role || 'Expert' }} · KidSpeak</p><p v-if="profile.specialty" class="mt-1 text-xs font-semibold text-blue-600">{{ profile.specialty }}</p>
         <div class="mt-5 space-y-2 border-t border-slate-100 pt-4 text-left text-xs text-slate-500"><p class="truncate">{{ profile.email || '—' }}</p><p>Tham gia từ: {{ profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('vi-VN') : '—' }}</p><p class="flex items-center gap-2">Trạng thái: <span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset" :class="profile.isActive ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-rose-50 text-rose-700 ring-rose-600/20'"><span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ profile.isActive ? 'Đang hoạt động' : 'Đã khóa' }}</span></p></div>
+      </article>
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-2" aria-labelledby="expert-security-heading">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><AdminIcon name="lock" :size="18" /></span>
+            <div><h3 id="expert-security-heading" class="font-bold text-slate-800">Bảo mật tài khoản</h3><p class="mt-1 text-xs text-slate-500">Đổi mật khẩu cần xác nhận bằng mã gửi tới {{ profile.email || 'email của bạn' }}.</p></div>
+          </div>
+          <button type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700" :aria-expanded="changePasswordOpen" @click="changePasswordOpen = !changePasswordOpen">{{ changePasswordOpen ? 'Đóng' : 'Đổi mật khẩu' }}</button>
+        </div>
+        <div v-if="changePasswordOpen" class="max-w-md">
+          <ChangePasswordPanel />
+        </div>
       </article>
       <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:col-span-2">
         <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">

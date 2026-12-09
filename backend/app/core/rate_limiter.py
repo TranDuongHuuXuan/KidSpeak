@@ -34,6 +34,19 @@ class RateLimiter:
             hits.append(now)
             return None
 
+    def retry_after(self, key: str) -> float | None:
+        """Như check() nhưng không ghi nhận lượt: None nếu còn lượt, ngược lại số giây cần chờ."""
+        now = self._clock()
+        with self._lock:
+            hits = self._hits.get(key)
+            if not hits:
+                return None
+            while hits and hits[0] <= now - self.window:
+                hits.popleft()
+            if len(hits) >= self.limit:
+                return max(0.001, hits[0] + self.window - now)
+            return None
+
     def forget(self, key: str) -> None:
         with self._lock:
             self._hits.pop(key, None)

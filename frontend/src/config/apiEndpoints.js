@@ -3,6 +3,10 @@ export const API_ENDPOINTS = Object.freeze({
     LOGIN: '/auth/login',
     REGISTER: '/auth/register',
     ME: '/auth/me',
+    CHANGE_PASSWORD: '/auth/change-password',
+    CHANGE_PASSWORD_SEND_CODE: '/auth/change-password/send-code',
+    CHANGE_PASSWORD_VERIFY: '/auth/change-password/verify',
+    CHANGE_PASSWORD_RESEND: '/auth/change-password/resend',
   }),
   MEDIA: Object.freeze({
     AVATAR: '/media/avatar',

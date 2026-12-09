@@ -5,6 +5,7 @@ import { authStore } from '../../stores/authStore'
 import { useCurrentAccount } from '../../composable/useCurrentAccount'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import TeacherUpgradeForm from '../../components/student/TeacherUpgradeForm.vue'
+import ChangePasswordPanel from '../../components/common/ChangePasswordPanel.vue'
 import { mediaStorageService } from '../../services/mediaStorageService'
 import { studentAccountService } from '../../services/studentAccountService'
 import { expertUpgradeService } from '../../services/expertUpgradeService'
@@ -18,10 +19,6 @@ const profile = ref(null)
 const draft = ref(null)
 const editing = ref(false)
 const changePassword = ref(false)
-const showCurrentPassword = ref(false)
-const showNewPassword = ref(false)
-const showConfirmPassword = ref(false)
-const passwordDraft = ref({ current: '', next: '', confirm: '' })
 const upgradeHistory = ref([])
 const upgradeFormOpen = ref(false)
 const selectedPreviousRequest = ref(null)
@@ -32,7 +29,6 @@ const avatarRemoved = ref(false)
 const savingProfile = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
-const passwordMessage = ref('')
 const today = new Date().toISOString().slice(0, 10)
 
 const latestRequest = computed(() => upgradeHistory.value[0] || null)
@@ -180,33 +176,6 @@ async function saveProfile(event) {
   }
 }
 
-function submitPassword(event) {
-  passwordMessage.value = ''
-  if (!event.currentTarget.reportValidity()) return
-  if (passwordDraft.value.next.length < 8) {
-    passwordMessage.value = 'Mật khẩu mới cần có ít nhất 8 ký tự.'
-    return
-  }
-  if (passwordDraft.value.next === passwordDraft.value.current) {
-    passwordMessage.value = 'Mật khẩu mới cần khác mật khẩu hiện tại.'
-    return
-  }
-  if (passwordDraft.value.next !== passwordDraft.value.confirm) {
-    passwordMessage.value = 'Mật khẩu xác nhận chưa trùng khớp.'
-    return
-  }
-  try {
-    studentAccountService.updatePassword(passwordDraft.value.current, passwordDraft.value.next)
-    successMessage.value = 'Đã cập nhật mật khẩu mô phỏng trên trình duyệt này.'
-    passwordMessage.value = ''
-    passwordDraft.value = { current: '', next: '', confirm: '' }
-    changePassword.value = false
-  } catch (error) {
-    console.error('Không thể cập nhật mật khẩu mô phỏng.', error)
-    passwordMessage.value = error.message || 'Không thể cập nhật mật khẩu.'
-  }
-}
-
 async function submitUpgrade(details) {
   if (submittingUpgrade.value) return
   submittingUpgrade.value = true
@@ -343,14 +312,8 @@ onMounted(loadProfile)
             <label class="block space-y-1.5 text-[11px] font-bold text-slate-600">Trạng thái tài khoản<span class="flex min-h-10 items-center rounded-xl bg-slate-50 px-3 text-xs font-semibold text-slate-500">{{ profile.isActive ? 'Đang hoạt động' : 'Đã khóa' }}</span></label>
             <label class="block space-y-1.5 text-[11px] font-bold text-slate-600">Cập nhật gần nhất<span class="flex min-h-10 items-center rounded-xl bg-slate-50 px-3 text-xs font-semibold text-slate-500">{{ formatDate(profile.updatedAt, true) }}</span></label>
             <div class="rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
-              <div class="flex items-center justify-between gap-3"><div><h4 class="text-xs font-extrabold text-violet-950">Bảo mật tài khoản</h4><p class="mt-1 text-[10px] text-violet-800">Đổi mật khẩu được mô phỏng trên trình duyệt.</p></div><button type="button" class="rounded-lg border border-violet-200 bg-white px-3 py-2 text-[10px] font-bold text-violet-800 hover:bg-violet-100" @click="changePassword = !changePassword">{{ changePassword ? 'Đóng' : 'Đổi mật khẩu' }}</button></div>
-              <form v-if="changePassword" class="mt-4 space-y-3" @submit.prevent="submitPassword">
-                <label class="block space-y-1 text-[10px] font-bold text-slate-600">Mật khẩu hiện tại<span class="relative block"><input v-model="passwordDraft.current" required :type="showCurrentPassword ? 'text' : 'password'" autocomplete="current-password" class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-xs outline-none focus:border-violet-400" /><button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400" :aria-label="showCurrentPassword ? 'Ẩn mật khẩu hiện tại' : 'Hiện mật khẩu hiện tại'" @click="showCurrentPassword = !showCurrentPassword"><AdminIcon :name="showCurrentPassword ? 'eye' : 'eyeOff'" :size="15" /></button></span></label>
-                <label class="block space-y-1 text-[10px] font-bold text-slate-600">Mật khẩu mới<span class="relative block"><input v-model="passwordDraft.next" required minlength="8" :type="showNewPassword ? 'text' : 'password'" autocomplete="new-password" class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-xs outline-none focus:border-violet-400" /><button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400" :aria-label="showNewPassword ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'" @click="showNewPassword = !showNewPassword"><AdminIcon :name="showNewPassword ? 'eye' : 'eyeOff'" :size="15" /></button></span><span class="text-[9px] font-normal text-slate-400">Ít nhất 8 ký tự</span></label>
-                <label class="block space-y-1 text-[10px] font-bold text-slate-600">Xác nhận mật khẩu mới<span class="relative block"><input v-model="passwordDraft.confirm" required minlength="8" :type="showConfirmPassword ? 'text' : 'password'" autocomplete="new-password" class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-xs outline-none focus:border-violet-400" /><button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400" :aria-label="showConfirmPassword ? 'Ẩn xác nhận mật khẩu' : 'Hiện xác nhận mật khẩu'" @click="showConfirmPassword = !showConfirmPassword"><AdminIcon :name="showConfirmPassword ? 'eye' : 'eyeOff'" :size="15" /></button></span></label>
-                <p v-if="passwordMessage" class="text-[10px] text-violet-900" role="status">{{ passwordMessage }}</p>
-                <button type="submit" class="min-h-9 rounded-lg bg-violet-700 px-3 text-[10px] font-bold text-white hover:bg-violet-800">Cập nhật mật khẩu</button>
-              </form>
+              <div class="flex items-center justify-between gap-3"><div><h4 class="text-xs font-extrabold text-violet-950">Bảo mật tài khoản</h4><p class="mt-1 text-[10px] text-violet-800">Đổi mật khẩu cần xác nhận bằng mã gửi qua email.</p></div><button type="button" class="rounded-lg border border-violet-200 bg-white px-3 py-2 text-[10px] font-bold text-violet-800 hover:bg-violet-100" @click="changePassword = !changePassword">{{ changePassword ? 'Đóng' : 'Đổi mật khẩu' }}</button></div>
+              <ChangePasswordPanel v-if="changePassword" />
             </div>
           </div>
         </div>

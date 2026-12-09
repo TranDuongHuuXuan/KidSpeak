@@ -36,6 +36,33 @@ export const authService = {
     return response.data
   },
 
+  // ── Đổi mật khẩu có xác nhận OTP qua email ──────────────────────────────
+  // Trạng thái: { pending, code_active, expires_in, resend_after, sends_left, email } — không bao giờ chứa mã.
+  async getChangePasswordStatus() {
+    const response = await apiClient.get(API_ENDPOINTS.AUTH.CHANGE_PASSWORD)
+    return response.data
+  },
+
+  async sendChangePasswordCode({ currentPassword, newPassword, confirmPassword }) {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.CHANGE_PASSWORD_SEND_CODE, {
+      current_password: currentPassword,
+      new_password: newPassword,
+      confirm_password: confirmPassword,
+    })
+    return response.data
+  },
+
+  async resendChangePasswordCode() {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.CHANGE_PASSWORD_RESEND)
+    return response.data
+  },
+
+  /** Mã đúng → mật khẩu đã đổi, mọi token cũ hết hiệu lực; giao diện đưa người dùng về trang đăng nhập. */
+  async verifyChangePasswordCode(code) {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.CHANGE_PASSWORD_VERIFY, { code })
+    return response.data
+  },
+
   async register(payload) {
     return apiClient.post(
       API_ENDPOINTS.AUTH.REGISTER,
