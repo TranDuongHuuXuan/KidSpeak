@@ -48,6 +48,27 @@ class LessonResponse(BaseModel):
     updated_at: datetime
 
 
+class SyllableInfo(BaseModel):
+    """Một tiếng sau khi tách: âm đầu + vần + thanh (xem app/utils/vietnamese_syllable.py)."""
+
+    text: str
+    valid: bool
+    initial: Optional[str] = None  # chữ âm đầu như viết, "" nếu không có
+    initial_name: Optional[str] = None  # tên đọc: "mờ", "giờ"...
+    rhyme: Optional[str] = None
+    rhyme_toned: Optional[str] = None
+    base: Optional[str] = None  # tiếng không dấu: "meo"
+    tone: Optional[str] = None  # ngang/huyen/sac/hoi/nga/nang (khớp AI service)
+    tone_name: Optional[str] = None
+    spelling: list[str] = Field(default_factory=list)
+
+
+class SyllableAnalysisResponse(BaseModel):
+    word: str
+    syllables: list[SyllableInfo]
+    warnings: list[str] = Field(default_factory=list)
+
+
 class VocabularyResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -71,6 +92,8 @@ class VocabularyResponse(BaseModel):
     approval_status: Optional[ApprovalStatus] = "pending"
     rejection_reason: Optional[str] = None
     created_at: datetime
+    # Tách tiếng để hướng dẫn phát âm; tính khi trả về, không lưu DB
+    syllables: list[SyllableInfo] = Field(default_factory=list)
 
 
 class LessonDetailResponse(BaseModel):

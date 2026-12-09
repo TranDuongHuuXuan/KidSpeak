@@ -304,6 +304,40 @@ async function retryAudio(vocab, audioType) {
   }
 }
 
+// ── Xem trước tách tiếng (âm đầu + vần + thanh) ─────────────────────────────
+const syllablePreview = ref(null) // { syllables[], warnings[] }
+let syllableTimer = null
+let syllableRequest = 0
+
+const TONE_STYLE = {
+  ngang: 'bg-slate-100 text-slate-600',
+  huyen: 'bg-sky-50 text-sky-700',
+  sac: 'bg-amber-50 text-amber-700',
+  hoi: 'bg-violet-50 text-violet-700',
+  nga: 'bg-pink-50 text-pink-700',
+  nang: 'bg-emerald-50 text-emerald-700',
+}
+
+watch(
+  () => (dialog.value ? form.word : ''),
+  (word) => {
+    clearTimeout(syllableTimer)
+    const requestId = ++syllableRequest
+    if (!word?.trim()) {
+      syllablePreview.value = null
+      return
+    }
+    syllableTimer = setTimeout(async () => {
+      try {
+        const response = await expertVocabularyService.analyzeSyllables(word.trim())
+        if (requestId === syllableRequest) syllablePreview.value = response?.data || null
+      } catch {
+        if (requestId === syllableRequest) syllablePreview.value = null
+      }
+    }, 350)
+  },
+)
+
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 onMounted(() => {
   loadMyLessons()
@@ -314,7 +348,10 @@ watch(lessonId, () => {
   loadPage()
 })
 watch(() => route.query.category_id, loadMyLessons)
-onBeforeUnmount(clearPreview)
+onBeforeUnmount(() => {
+  clearPreview()
+  clearTimeout(syllableTimer)
+})
 </script>
 
 <template>
@@ -684,6 +721,28 @@ onBeforeUnmount(clearPreview)
             placeholder="Nhập từ vựng..."
           />
         </label>
+
+        <!-- Xem trước cách bé được hướng dẫn đánh vần -->
+        <div v-if="syllablePreview?.syllables?.length" class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <p class="text-xs font-semibold text-slate-500">Tách tiếng để hướng dẫn bé</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <div
+              v-for="(syllable, index) in syllablePreview.syllables"
+              :key="`${syllable.text}-${index}`"
+              class="rounded-lg border bg-white px-2.5 py-1.5"
+              :class="syllable.valid ? 'border-slate-200' : 'border-amber-300'"
+            >
+              <p class="text-base font-bold text-slate-800">{{ syllable.text }}</p>
+              <div v-if="syllable.valid" class="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-semibold">
+                <span v-if="syllable.initial" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700" title="Âm đầu">{{ syllable.initial }}</span>
+                <span class="rounded bg-orange-50 px-1.5 py-0.5 text-orange-700" title="Vần">{{ syllable.rhyme }}</span>
+                <span class="rounded px-1.5 py-0.5" :class="TONE_STYLE[syllable.tone]" title="Thanh điệu">thanh {{ syllable.tone_name }}</span>
+              </div>
+              <p class="mt-1 text-[11px] text-slate-500">{{ syllable.spelling.join(' – ') }}</p>
+            </div>
+          </div>
+          <p v-for="warning in syllablePreview.warnings" :key="warning" class="mt-2 text-xs text-amber-700">⚠ {{ warning }}</p>
+        </div>
 
         <label class="block text-sm font-semibold text-slate-700">
           Thứ tự hiển thị

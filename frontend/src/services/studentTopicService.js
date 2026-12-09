@@ -43,6 +43,22 @@ function normalizeProgress(row, wordCount, completedWordIds = []) {
   }
 }
 
+// Tiếng đã tách ở backend (app/utils/vietnamese_syllable.py): âm đầu + vần + thanh.
+function normalizeSyllable(item) {
+  return {
+    text: item.text,
+    valid: Boolean(item.valid),
+    initial: item.initial ?? null,
+    initialName: item.initial_name ?? null,
+    rhyme: item.rhyme ?? null,
+    rhymeToned: item.rhyme_toned ?? null,
+    base: item.base ?? null,
+    tone: item.tone ?? null,
+    toneName: item.tone_name ?? null,
+    spelling: item.spelling || [item.text],
+  }
+}
+
 function normalizeWord(vocab) {
   return {
     id: String(vocab.id),
@@ -58,6 +74,7 @@ function normalizeWord(vocab) {
     lastScore: vocab.last_score ?? null,
     lastPracticedAt: toUtcIso(vocab.last_practiced_at),
     completed: Boolean(vocab.completed),
+    syllables: (vocab.syllables || []).map(normalizeSyllable),
     pronunciationGuide: {
       initial: null,
       final: null,
