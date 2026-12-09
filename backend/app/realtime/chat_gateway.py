@@ -39,6 +39,7 @@ from app.schemas.chat_schema import (
 )
 from app.service.chat_policy import ChatError, rate_limited, role_of
 from app.service.chat_service import ChatService
+from app.service.system_settings_service import system_settings_service
 from app.utils.datetime_utils import iso, utcnow
 
 logger = logging.getLogger(__name__)
@@ -113,6 +114,11 @@ class ChatGateway:
         if authenticated is None:
             return
         user, expires_at = authenticated
+
+        blocked = await run_in_threadpool(self._chat_blocked, role_of(user))
+        if blocked:
+            await self._reject_unavailable(websocket, blocked)
+            return
 
         if self.manager.connection_count(user.id) >= self.max_connections_per_user:
             await self._reject(websocket, events.CLOSE_RATE_LIMITED, "too_many_connections")
@@ -217,6 +223,11 @@ class ChatGateway:
                 await connection.send(error_event("ACCOUNT_DISABLED", "Tài khoản đã bị khóa."))
                 await connection.close(events.CLOSE_FORBIDDEN, "account_disabled")
                 return
+            blocked = await run_in_threadpool(self._chat_blocked, initial_role)
+            if blocked:
+                await connection.send(error_event(blocked["code"], blocked["message"]))
+                await connection.close(events.CLOSE_UNAVAILABLE, "chat_unavailable")
+                return
             if role_of(user) != initial_role:
                 await connection.send(error_event("ACCOUNT_CHANGED", "Quyền tài khoản đã thay đổi. Vui lòng đăng nhập lại."))
                 await connection.close(events.CLOSE_UNAUTHORIZED, "account_changed")
@@ -282,6 +293,22 @@ class ChatGateway:
             await connection.send(error_event("INTERNAL_ERROR", "Máy chủ gặp lỗi khi xử lý sự kiện.", request_id))
 
     # ── DB helpers (chạy trong threadpool) ───────────────────────────────────
+    def _chat_blocked(self, role: str | None) -> dict | None:
+        """Admin tắt / bảo trì Tin nhắn hoặc bảo trì toàn hệ thống (Admin luôn được dùng)."""
+        try:
+            config = system_settings_service.get_cached_config(self.session_factory)
+        except Exception:  # noqa: BLE001
+            return None
+        return system_settings_service.check_access(config, role, "/chat", "GET")
+
+    @staticmethod
+    async def _reject_unavailable(websocket: WebSocket, blocked: dict) -> None:
+        try:
+            await websocket.send_json(error_event(blocked["code"], blocked["message"]))
+            await websocket.close(code=events.CLOSE_UNAVAILABLE, reason="chat_unavailable")
+        except Exception:  # noqa: BLE001
+            pass
+
     def _db_call(self, fn, *args):
         db = self.session_factory()
         try:

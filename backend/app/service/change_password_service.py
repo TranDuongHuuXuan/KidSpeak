@@ -25,6 +25,7 @@ from app.core.security import normalize_role_name
 from app.models.password_reset_code import PasswordResetCode
 from app.models.user import User
 from app.service.change_password_emails import otp_email, password_changed_email
+from app.service.system_settings_service import system_settings_service
 from app.utils.auth import generate_token
 from app.utils.mailer import MailSendError, send_email
 from app.utils.password import hash_password, verify_password
@@ -78,10 +79,14 @@ def mask_email(email: str) -> str:
     return f"{visible}{'*' * max(3, len(local) - len(visible))}@{domain}"
 
 
-def password_problem(current: str, new: str, confirm: str) -> str | None:
-    """Lỗi đầu tiên của mật khẩu mới, hoặc None nếu hợp lệ (chưa so với mật khẩu đang lưu)."""
-    if len(new) < PASSWORD_MIN_LENGTH:
-        return f"Mật khẩu mới cần có ít nhất {PASSWORD_MIN_LENGTH} ký tự."
+def password_problem(current: str, new: str, confirm: str, min_length: int = PASSWORD_MIN_LENGTH) -> str | None:
+    """Lỗi đầu tiên của mật khẩu mới, hoặc None nếu hợp lệ (chưa so với mật khẩu đang lưu).
+
+    min_length: độ dài tối thiểu do Admin cấu hình (không thấp hơn PASSWORD_MIN_LENGTH).
+    """
+    min_length = max(min_length, PASSWORD_MIN_LENGTH)
+    if len(new) < min_length:
+        return f"Mật khẩu mới cần có ít nhất {min_length} ký tự."
     if len(new.encode("utf-8")) > PASSWORD_MAX_BYTES:
         return "Mật khẩu mới quá dài (tối đa 72 ký tự không dấu)."
     if new != new.strip():
@@ -164,7 +169,10 @@ class ChangePasswordService:
             raise ChangePasswordError(400, "WRONG_CURRENT_PASSWORD", "Mật khẩu hiện tại không đúng.")
         wrong_password_limiter.forget(limiter_key)
 
-        problem = password_problem(current_password, new_password, confirm_password)
+        config = system_settings_service.safe_config(db)
+        problem = password_problem(
+            current_password, new_password, confirm_password, system_settings_service.password_min_length(config)
+        )
         if problem:
             raise ChangePasswordError(400, "INVALID_NEW_PASSWORD", problem)
 
@@ -294,7 +302,10 @@ class ChangePasswordService:
 
         # Token mới cho phiên hiện tại; token cũ (cấp trước changed_at) đều bị từ chối.
         role_name = normalize_role_name(user.role.name if user.role else None)
-        access_token = generate_token(data={"sub": str(user.id), "email": user.email, "role": role_name})
+        access_token = generate_token(
+            data={"sub": str(user.id), "email": user.email, "role": role_name},
+            exprices_delta=system_settings_service.session_minutes(system_settings_service.safe_config(db)),
+        )
 
         subject, html, text = password_changed_email(user.full_name, changed_at)
         try:

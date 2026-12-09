@@ -4,6 +4,7 @@ import { ref } from 'vue'
 export const CLOSE_CODES = Object.freeze({
   UNAUTHORIZED: 4401, // token sai/hết hạn hoặc tài khoản đổi role → cần đăng nhập lại
   FORBIDDEN: 4403, // tài khoản bị khóa hoặc Origin không hợp lệ
+  UNAVAILABLE: 4503, // Admin tắt / bảo trì Tin nhắn hoặc bảo trì toàn hệ thống → dừng, KHÔNG đăng xuất
   IDLE_TIMEOUT: 4408,
   RATE_LIMITED: 4429, // gửi dồn dập hoặc mở quá nhiều kết nối
 })
@@ -174,6 +175,12 @@ export class ChatSocket {
     this.failPending('Mất kết nối trò chuyện.')
     if (!this.wanted) {
       this.status.value = 'idle'
+      return
+    }
+    if (event.code === CLOSE_CODES.UNAVAILABLE) {
+      this.wanted = false
+      this.status.value = 'closed'
+      this.emit('unavailable', { code: event.code, reason: event.reason })
       return
     }
     if (event.code === CLOSE_CODES.UNAUTHORIZED || event.code === CLOSE_CODES.FORBIDDEN) {

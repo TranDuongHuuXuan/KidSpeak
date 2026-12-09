@@ -5,6 +5,10 @@ import AdminIcon from '../components/admin/AdminIcon.vue'
 import StudentHeader from '../components/student/StudentHeader.vue'
 import StudentSidebar from '../components/student/StudentSidebar.vue'
 import { useChatConnection } from '../composable/useChatConnection'
+import SystemBanner from '../components/common/SystemBanner.vue'
+import FeatureMaintenancePanel from '../components/common/FeatureMaintenancePanel.vue'
+import { featureForRoute, FEATURE_STATES } from '../config/systemFeatures'
+import { featureStateOf } from '../composable/useFeatureState'
 
 useChatConnection()
 import { consumeFlashToast } from '../services/flashToast'
@@ -14,6 +18,10 @@ const route = useRoute()
 const mobileOpen = ref(false)
 const collapsed = ref(false)
 const title = computed(() => route.meta.title || 'Tổng quan')
+const maintenanceFeature = computed(() => {
+  const key = featureForRoute(route.name)
+  return key && featureStateOf(key) === FEATURE_STATES.MAINTENANCE ? key : null
+})
 
 onMounted(() => {
   document.documentElement.setAttribute('data-theme', 'student')
@@ -37,8 +45,11 @@ onUnmounted(() => {
     />
     <main class="flex min-w-0 flex-1 flex-col overflow-hidden">
       <StudentHeader :title="title" @toggle-menu="mobileOpen = !mobileOpen" />
+      <SystemBanner />
       <div class="min-h-0 flex-1 overflow-y-auto">
-        <RouterView />
+        <!-- Chức năng đang bảo trì: giữ sidebar + header, thay nội dung trang bằng thông báo bảo trì. -->
+        <FeatureMaintenancePanel v-if="maintenanceFeature" :feature="maintenanceFeature" theme="student" />
+        <RouterView v-else />
       </div>
     </main>
   </div>

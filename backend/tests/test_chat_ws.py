@@ -25,6 +25,8 @@ from app.realtime.chat_notifier import chat_notifier
 from app.realtime.connection_manager import connection_manager
 from app.realtime.chat_delivery import chat_delivery
 from app.service.chat_service import ChatService, chat_service
+from app.models.system_setting import SystemSetting
+from app.service.system_settings_service import default_config, system_settings_service
 from app.utils.auth import generate_token
 from tests.chat_fixtures import load_user, make_session_factory, seed_users
 
@@ -207,6 +209,20 @@ class ChatWebSocketTests(ChatWsTestBase):
 
     def test_locked_account_rejected(self):
         expect_close(self.connect("locked_student"), 4403)
+
+    def test_chat_disabled_by_admin_rejects_students_and_experts(self):
+        config = default_config()
+        config["features"]["chat"] = {"state": "off", "message": "Tạm khóa tin nhắn"}
+        with self.Session() as db:
+            db.add(SystemSetting(key="system_config", value=config))
+            db.commit()
+        system_settings_service.invalidate()
+        self.addCleanup(system_settings_service.invalidate)
+
+        ws = self.connect("student")
+        expect(ws, "error", code="FEATURE_DISABLED")
+        expect_close(ws, 4503)  # khác 4403 (tài khoản bị khóa) để client không đăng xuất
+        expect(self.connect("admin"), "connected")  # Admin luôn dùng được
 
     def test_foreign_origin_rejected_before_accept(self):
         with self.assertRaises(WebSocketDisconnect) as ctx:

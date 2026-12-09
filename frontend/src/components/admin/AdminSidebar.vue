@@ -41,7 +41,7 @@ const links = [
   { name: 'AdminSummary', label: 'Tổng hợp', icon: 'chart' },
   { name: 'AdminUsers', label: 'Người dùng', icon: 'users' },
   { name: 'AdminMessages', label: 'Tin nhắn', icon: 'message' },
-  { name: 'AdminRoles', label: 'Phân quyền', icon: 'roles' },
+  { name: 'AdminRoles', label: 'Phân quyền chức năng', icon: 'roles' },
   { name: 'AdminVerification', label: 'Xác thực giáo viên', icon: 'verify' },
   { name: 'AdminLessons', label: 'Kiểm duyệt bài học', icon: 'lessons' },
   { name: 'AdminResourceReview', label: 'Duyệt kho học liệu', icon: 'check' },

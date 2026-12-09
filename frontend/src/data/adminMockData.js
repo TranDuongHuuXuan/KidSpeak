@@ -17,12 +17,6 @@ export const adminData = reactive({
     { id: 11, name: 'Đặng Ngọc Hà', email: 'ngoc.ha@example.com', role: 'Student', joinedAt: '2026-09-29', status: 'Active' },
     { id: 12, name: 'Nguyễn Hải Đăng', email: 'haidang@example.com', role: 'Student', joinedAt: '2026-09-26', status: 'Pending' },
   ],
-  roles: [
-    { id: 1, name: 'Admin', description: 'Toàn quyền quản trị hệ thống.', permissions: { users: true, lessons: true, viewLessons: true, notifications: true } },
-    { id: 2, name: 'Teacher', description: 'Tạo và quản lý nội dung bài học.', permissions: { users: false, lessons: true, viewLessons: true, notifications: false } },
-    { id: 3, name: 'Student', description: 'Học tập và luyện phát âm.', permissions: { users: false, lessons: false, viewLessons: true, notifications: false } },
-    { id: 4, name: 'Guest', description: 'Trải nghiệm các bài học công khai.', permissions: { users: false, lessons: false, viewLessons: true, notifications: false } },
-  ],
   teacherRequests: [
     {
       id: 1,
@@ -103,21 +97,8 @@ export const adminData = reactive({
     { id: 3, title: 'Phân biệt âm S và X', teacher: 'Trần Thị Mai', topic: 'Âm đầu', submittedAt: '2026-10-29', status: 'Approved', description: 'Luyện phân biệt hai âm đầu thường gặp.', image: '🗣️', vocabulary: ['sao', 'xe', 'sách'], guide: 'Đặt lưỡi nhẹ phía sau răng, hơi thoát đều.', audio: 'Đã có audio mẫu', note: '' },
     { id: 4, title: 'Bé tập nói lời chào', teacher: 'Nguyễn Thị Lan', topic: 'Giao tiếp', submittedAt: '2026-10-27', status: 'Rejected', description: 'Thực hành các lời chào thường dùng.', image: '👋', vocabulary: ['xin chào', 'tạm biệt'], guide: 'Nói chậm, rõ và giữ giọng tự nhiên.', audio: 'Chưa có audio', note: 'Vui lòng bổ sung hình minh họa cho bài học.' },
   ],
-  settings: {
-    systemName: 'KidSpeak',
-    description: 'Hệ thống hỗ trợ trẻ em luyện tập và cải thiện khả năng phát âm.',
-    contactEmail: 'support@kidspeak.vn',
-    allowRegistration: true,
-    allowLogin: true,
-    requireVerification: true,
-    passwordLength: 8,
-    sessionMinutes: 60,
-    maintenanceMode: false,
-    systemNotifications: true,
-  },
 })
 
-export const defaultSettings = Object.freeze({ ...adminData.settings })
 export function notify(message) {
   toast.success(message)
 }

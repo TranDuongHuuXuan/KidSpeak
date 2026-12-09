@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
 import { useCurrentAccount } from '../../composable/useCurrentAccount'
 import { fetchStudentDashboard } from '../../services/studentService'
+import FeatureGate from '../../components/common/FeatureGate.vue'
+import { isFeatureActive, isFeatureMaintenance } from '../../composable/useFeatureState'
 
 const router = useRouter()
 const { user } = useCurrentAccount()
@@ -65,7 +67,10 @@ onMounted(loadDashboard)
             </p>
             <h2 id="student-greeting" class="mt-4 text-2xl font-extrabold leading-tight text-kids-text sm:text-3xl lg:text-4xl">Xin chào, {{ firstName }}! <span aria-hidden="true">👋</span></h2>
             <p class="mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">Hôm nay chúng ta cùng học thêm những từ mới nhé! Mỗi ngày một chút, con sẽ nói thật tự tin.</p>
-            <RouterLink :to="{ name: 'StudentPronunciation' }" class="mt-5 inline-flex items-center gap-2 rounded-xl bg-kids-cta px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-orange-200 transition hover:-translate-y-0.5 hover:bg-orange-600">
+            <span v-if="isFeatureMaintenance('student.pronunciation')" class="mt-5 inline-flex cursor-not-allowed items-center gap-2 rounded-xl bg-amber-100 px-5 py-3 text-sm font-extrabold text-amber-800" data-test="start-learning-maintenance">
+              🛠 Luyện phát âm đang bảo trì
+            </span>
+            <RouterLink v-else-if="isFeatureActive('student.pronunciation')" :to="{ name: 'StudentPronunciation' }" class="mt-5 inline-flex items-center gap-2 rounded-xl bg-kids-cta px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-orange-200 transition hover:-translate-y-0.5 hover:bg-orange-600">
               <AdminIcon name="play" :size="17" /> Bắt đầu học
             </RouterLink>
           </div>
@@ -101,6 +106,7 @@ onMounted(loadDashboard)
       </section>
 
       <section class="grid gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+        <FeatureGate feature="student.topics" title="Bài đang học">
         <article class="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
             <div><p class="text-xs font-bold uppercase tracking-wider text-kids-cta">Học tiếp nào!</p><h3 class="mt-1 text-lg font-extrabold text-kids-text">Con đang học dở</h3></div>
@@ -125,6 +131,7 @@ onMounted(loadDashboard)
           </div>
           <div v-else class="p-8 text-center text-sm text-slate-500">Chưa có bài học đang học. Con chọn một chủ đề để bắt đầu nhé!</div>
         </article>
+        </FeatureGate>
 
         <article class="rounded-2xl border border-amber-100 bg-white p-5 shadow-sm sm:p-6">
           <div class="flex items-start justify-between gap-3">
@@ -147,6 +154,7 @@ onMounted(loadDashboard)
         </article>
       </section>
 
+      <FeatureGate feature="student.topics" title="Chủ đề học tập">
       <section aria-labelledby="student-topics-title">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div><p class="text-xs font-bold uppercase tracking-wider text-emerald-600">Cùng khám phá</p><h3 id="student-topics-title" class="mt-1 text-xl font-extrabold text-kids-text">Chủ đề học tập nổi bật</h3></div>
@@ -173,8 +181,10 @@ onMounted(loadDashboard)
         </div>
         <div v-else class="rounded-2xl border border-dashed border-amber-200 bg-white p-8 text-center text-sm text-slate-500">Con chưa có bài học nào trong lộ trình. Hãy đăng ký giáo viên để bắt đầu nhé!</div>
       </section>
+      </FeatureGate>
 
       <section class="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
+        <FeatureGate feature="student.results" title="Hoạt động gần đây">
         <article class="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
           <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
             <div><h3 class="font-extrabold text-kids-text">Hoạt động gần đây</h3><p class="mt-1 text-xs text-slate-400">Những từ con vừa luyện tập</p></div>
@@ -191,7 +201,9 @@ onMounted(loadDashboard)
           </div>
           <div v-else class="p-8 text-center text-sm text-slate-500">Con chưa có hoạt động nào. Cùng luyện một từ nhé!</div>
         </article>
+        </FeatureGate>
 
+        <FeatureGate feature="student.achievements" title="Huy hiệu">
         <article class="rounded-2xl border border-amber-100 bg-white p-5 shadow-sm sm:p-6">
           <div class="flex items-center justify-between gap-3"><div><h3 class="font-extrabold text-kids-text">Huy hiệu của con</h3><p class="mt-1 text-xs text-slate-400">Mỗi nỗ lực đều đáng khen!</p></div><AdminIcon name="trophy" :size="21" class="text-amber-500" /></div>
           <div v-if="dashboard.achievements.length" class="mt-4 grid grid-cols-2 gap-3">
@@ -203,6 +215,7 @@ onMounted(loadDashboard)
           <div v-else class="mt-4 rounded-xl bg-kids-bg p-5 text-center text-sm text-slate-500">Huy hiệu đầu tiên đang chờ con chinh phục!</div>
           <RouterLink :to="{ name: 'StudentAchievements' }" class="mt-4 block text-center text-xs font-bold text-sky-700 hover:text-sky-900">Xem bộ sưu tập huy hiệu →</RouterLink>
         </article>
+        </FeatureGate>
       </section>
 
     </template>

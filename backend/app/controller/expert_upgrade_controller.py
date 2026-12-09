@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, UploadFile, status
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,7 @@ from app.schemas.expert_upgrade_schema import (
 )
 from app.schemas.user_schema import UserSchema
 from app.service.expert_upgrade_service import ExpertUpgradeError, expert_upgrade_service
+from app.service.system_settings_service import system_settings_service
 from app.service.media_storage_service import (
     MediaNotFoundError,
     MediaStorageError,
@@ -76,6 +78,10 @@ async def submit_upgrade(
     keep_document_keys: Annotated[list[str] | None, Form()] = None,
     db: Session = Depends(get_db),
 ):
+    blocked = system_settings_service.teacher_requests_blocked(system_settings_service.safe_config(db))
+    if blocked:
+        status_code = blocked.pop("status")
+        return JSONResponse(status_code=status_code, content={"success": False, **blocked})
     try:
         data = ExpertUpgradeInput(specialty=specialty, experience=experience, reason=reason, introduction=introduction)
         result = await expert_upgrade_service.submit(

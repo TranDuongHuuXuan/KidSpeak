@@ -4,12 +4,20 @@ import { useRoute } from 'vue-router'
 import ExpertHeader from '../components/expert/ExpertHeader.vue'
 import ExpertSidebar from '../components/expert/ExpertSidebar.vue'
 import { useChatConnection } from '../composable/useChatConnection'
+import SystemBanner from '../components/common/SystemBanner.vue'
+import FeatureMaintenancePanel from '../components/common/FeatureMaintenancePanel.vue'
+import { featureForRoute, FEATURE_STATES } from '../config/systemFeatures'
+import { featureStateOf } from '../composable/useFeatureState'
 
 useChatConnection()
 const route = useRoute()
 const mobileOpen = ref(false)
 const collapsed = ref(false)
 const title = computed(() => route.meta.title || 'Tổng quan')
+const maintenanceFeature = computed(() => {
+  const key = featureForRoute(route.name)
+  return key && featureStateOf(key) === FEATURE_STATES.MAINTENANCE ? key : null
+})
 
 onMounted(() => document.documentElement.setAttribute('data-theme', 'expert'))
 onUnmounted(() => document.documentElement.removeAttribute('data-theme'))
@@ -26,8 +34,11 @@ onUnmounted(() => document.documentElement.removeAttribute('data-theme'))
     />
     <main class="flex min-w-0 flex-1 flex-col overflow-hidden">
       <ExpertHeader :title="title" @toggle-menu="mobileOpen = !mobileOpen" />
+      <SystemBanner />
       <div class="min-h-0 flex-1 overflow-y-auto">
-        <RouterView />
+        <!-- Chức năng đang bảo trì: giữ sidebar + header, thay nội dung trang bằng thông báo bảo trì. -->
+        <FeatureMaintenancePanel v-if="maintenanceFeature" :feature="maintenanceFeature" theme="expert" />
+        <RouterView v-else />
       </div>
     </main>
   </div>

@@ -93,6 +93,11 @@ export function createChatRealtime({ socket = defaultSocket, notify = toast, win
     socket.on('user.online', ({ data }) => store.setPresence(data.user_id, true))
     socket.on('user.offline', ({ data }) => store.setPresence(data.user_id, false))
     socket.on('auth-failed', handleAuthFailed)
+    // Tin nhắn bị tắt / bảo trì: dừng kết nối; router tự làm mới trạng thái hệ thống.
+    socket.on('unavailable', () => {
+      stop()
+      win?.dispatchEvent(new CustomEvent('kidspeak:system-blocked', { detail: { code: 'CHAT_UNAVAILABLE' } }))
+    })
 
     win?.addEventListener('online', () => socket.reconnectNow())
     win?.document?.addEventListener('visibilitychange', () => {
