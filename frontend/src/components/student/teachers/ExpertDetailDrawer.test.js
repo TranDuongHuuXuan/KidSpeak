@@ -7,6 +7,7 @@ vi.mock('../../../services/studentExpertService', async (importOriginal) => {
     ...actual,
     studentExpertService: {
       list: vi.fn(), get: vi.fn(), listCategoryLessons: vi.fn(), getLessonPreview: vi.fn(), enroll: vi.fn(),
+      getReviews: vi.fn(), saveMyReview: vi.fn(), deleteMyReview: vi.fn(),
     },
   }
 })
@@ -39,16 +40,29 @@ describe('ExpertCard', () => {
 })
 
 describe('ExpertCard layout', () => {
-  it('shows email, a full-width image and the fixed 5-star rating', () => {
-    const wrapper = mount(ExpertCard, { props: { expert: { ...summary, email: 'lan@kidspeak.test', avatar_url: 'https://x/a.png' } } })
+  it('shows email, a full-width image and the real average rating', () => {
+    const wrapper = mount(ExpertCard, { props: { expert: { ...summary, email: 'lan@kidspeak.test', avatar_url: 'https://x/a.png', rating_average: 4.5, rating_count: 12 } } })
     expect(wrapper.text()).toContain('lan@kidspeak.test')
-    expect(wrapper.find('[aria-label="Đánh giá 5 trên 5 sao"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Đánh giá 4.5 trên 5 sao, 12 lượt"]').exists()).toBe(true)
     expect(wrapper.find('img').classes()).toContain('w-full')
+  })
+
+  it('says "Chưa có đánh giá" instead of inventing stars', () => {
+    const wrapper = mount(ExpertCard, { props: { expert: { ...summary, rating_average: null, rating_count: 0 } } })
+    expect(wrapper.text()).toContain('Chưa có đánh giá')
   })
 })
 
+const EMPTY_REVIEWS = {
+  summary: { average: null, total: 0, distribution: {} }, can_review: false, my_review: null, items: [],
+  pagination: { has_next: false, total: 0 },
+}
+
 describe('ExpertDetailDrawer', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    studentExpertService.getReviews.mockResolvedValue(EMPTY_REVIEWS)
+  })
 
   it('navigates categories → lessons → preview and back', async () => {
     studentExpertService.get.mockResolvedValue({ ...summary, categories: [{ id: 3, name: 'Động vật', lesson_count: 1 }] })
@@ -56,7 +70,8 @@ describe('ExpertDetailDrawer', () => {
     studentExpertService.getLessonPreview.mockResolvedValue({ id: 9, title: 'Thú cưng', vocabularies: [{ id: 1, word: 'mèo' }] })
     const wrapper = mountDrawer()
     await flushPromises()
-    expect(wrapper.text()).toContain('Chưa có nhận xét nào') // khu vực đánh giá: chỉ trạng thái trống
+    expect(wrapper.text()).toContain('Chưa có nhận xét nào') // chưa ai đánh giá
+    expect(studentExpertService.getReviews).toHaveBeenCalledWith(7, { limit: 5 })
     await wrapper.find('[aria-label="Xem bài học trong danh mục Động vật"]').trigger('click')
     await flushPromises()
     expect(studentExpertService.listCategoryLessons).toHaveBeenCalledWith(7, 3)

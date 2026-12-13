@@ -4,7 +4,6 @@ import AdminIcon from '../../admin/AdminIcon.vue'
 import { initialsOf } from '../../../composable/useCurrentAccount'
 import { ENROLLMENT } from '../../../services/studentExpertService'
 import StarRating from './StarRating.vue'
-import { PLACEHOLDER_RATING } from './expertDirectoryFormat'
 
 // Thẻ một giảng viên: ảnh lớn phủ hết chiều rộng thẻ, tên, email, đánh giá, số liệu.
 const props = defineProps({
@@ -49,7 +48,7 @@ const inactive = computed(() => props.expert.is_active === false)
       <p v-if="expert.email" class="mt-1 flex min-w-0 items-center gap-1 text-xs text-slate-500" :title="expert.email">
         <AdminIcon name="message" :size="12" class="shrink-0" /><span class="truncate">{{ expert.email }}</span>
       </p>
-      <StarRating :value="PLACEHOLDER_RATING" class="mt-1.5" />
+      <StarRating :value="expert.rating_average ?? null" :count="expert.rating_count || null" class="mt-1.5" />
 
       <p v-if="expert.bio" class="mt-2 line-clamp-2 text-xs leading-5 text-slate-600">{{ expert.bio }}</p>
 

@@ -4,14 +4,12 @@ const LESSON_LEVELS = { BEGINNER: 'Cơ bản', INTERMEDIATE: 'Trung bình', ADVA
 
 export const lessonLevelLabel = (level) => LESSON_LEVELS[level] || level || ''
 
-// ⚠️ ĐÁNH GIÁ TẠM THỜI — cố định 5 sao theo yêu cầu giao diện, CHƯA có API / bảng đánh giá.
-// Khi có backend: thay bằng expert.rating_average và bỏ hằng số này.
-export const PLACEHOLDER_RATING = 5
-
-// Bộ lọc đánh giá — hiện chỉ có giao diện, chưa gửi lên API.
+// Lọc giảng viên theo điểm đánh giá trung bình (gửi lên API dưới dạng min_rating).
 export const RATING_FILTERS = [
   { value: '', label: 'Tất cả đánh giá' },
-  { value: '5', label: '★★★★★ 5 sao' },
+  { value: '3', label: '★ Từ 3 sao' },
+  { value: '4', label: '★ Từ 4 sao' },
+  { value: '4.5', label: '★ Từ 4,5 sao' },
 ]
 
 /** Thông điệp lỗi thân thiện cho trẻ, giữ lý do cụ thể từ backend nếu có. */

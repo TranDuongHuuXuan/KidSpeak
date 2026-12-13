@@ -4,15 +4,14 @@ import { API_ENDPOINTS } from '../config/apiEndpoints'
 /**
  * Đăng ký giáo viên học tập (role STUDENT).
  *
- * ⚠️ BACKEND CHƯA TRIỂN KHAI các endpoint dưới đây. File này là "hợp đồng" giao diện ↔ API:
- * khi backend làm xong theo đúng hình dạng dữ liệu mô tả ở đây, giao diện chạy được ngay.
- * Không có dữ liệu giả: khi API chưa có, các hàm ném lỗi và giao diện hiện trạng thái tương ứng.
+ * Hợp đồng giao diện ↔ API (backend: app/controller/student_expert_controller.py).
+ * Không có dữ liệu giả: khi API lỗi, các hàm ném lỗi và giao diện hiện trạng thái tương ứng.
  *
  * Quy ước dữ liệu — mọi trường "tuỳ chọn" (?) nếu backend không trả thì giao diện ẨN, không bịa:
  *
  * Expert (danh sách):
  *   { id, full_name, avatar_url?, specialty?, bio?, is_active,
- *     category_count?, lesson_count?, student_count?,
+ *     category_count?, lesson_count?, student_count?, rating_average (null = chưa có), rating_count,
  *     enrollment_status: 'NONE' | 'ENROLLED' | 'CANCELLED', can_reenroll? }
  *
  * Expert (chi tiết) = Expert + { categories: Category[] }
@@ -41,10 +40,11 @@ export function isEndpointMissing(error) {
 }
 
 export const studentExpertService = {
-  /** GET /student/experts?search=&skip=&limit= → { data: Expert[], pagination } */
-  async list({ search = '', skip = 0, limit = 12 } = {}) {
+  /** GET /student/experts?search=&min_rating=&skip=&limit= → { data: Expert[], pagination } */
+  async list({ search = '', minRating = null, skip = 0, limit = 12 } = {}) {
     const params = { skip, limit }
     if (search.trim()) params.search = search.trim()
+    if (minRating) params.min_rating = minRating
     return apiClient.get(BASE, { params })
   },
 
@@ -69,5 +69,23 @@ export const studentExpertService = {
    */
   async enroll(expertId) {
     return data(await apiClient.post(`${BASE}/${expertId}/enroll`))
+  },
+
+  /**
+   * GET /student/experts/{expertId}/reviews?skip=&limit=
+   * → { summary: { average|null, total, distribution }, can_review, my_review|null, items: Review[], pagination }
+   */
+  async getReviews(expertId, { skip = 0, limit = 10 } = {}) {
+    return data(await apiClient.get(`${BASE}/${expertId}/reviews`, { params: { skip, limit } }))
+  },
+
+  /** PUT /student/experts/{expertId}/reviews/me { rating, comment } → { review, created, summary } */
+  async saveMyReview(expertId, { rating, comment }) {
+    return data(await apiClient.put(`${BASE}/${expertId}/reviews/me`, { rating, comment: comment || null }))
+  },
+
+  /** DELETE /student/experts/{expertId}/reviews/me → { summary } */
+  async deleteMyReview(expertId) {
+    return data(await apiClient.delete(`${BASE}/${expertId}/reviews/me`))
   },
 }
