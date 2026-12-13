@@ -258,9 +258,12 @@ def process_spelling(text, spell):
 
 # =========================
 # SPELLING TEXT CHO AUDIO TỪ VỰNG
-# Dấu phẩy giữa các bước và dấu chấm giữa các tiếng tạo khoảng ngắt rõ
-# (gTTS tách câu theo dấu câu) → phù hợp trẻ em đang học đánh vần.
+# Dấu CHẤM giữa mọi bước (không dùng dấu phẩy): gTTS tách câu theo dấu câu và nghỉ lâu hơn
+# sau dấu chấm → từng bước tách bạch, trẻ nghe rõ cả bước "ghép" (cờ. a. CA. sắc. cá) —
+# với dấu phẩy + đọc nhanh, "a, ca" bị nghe dính thành một tiếng "a".
 # =========================
+
+SPELLING_STEP_SEPARATOR = ". "
 
 ENGLISH_LETTER_NAMES = {
     "a": "a", "b": "b", "c": "c", "d": "d", "e": "e", "f": "f", "g": "g",
@@ -278,10 +281,10 @@ def _words_of(text):
 def build_vietnamese_spelling(text):
     """Đánh vần tiếng Việt theo cách ghép âm (âm đầu, vần, thanh), không đọc từng ký tự.
 
-    "quả táo" → "quờ, a, qua, hỏi, quả. tờ, ao, tao, sắc, táo. quả táo"
+    "quả táo" → "quờ. a. qua. hỏi. quả. tờ. ao. tao. sắc. táo. quả táo"
     """
     text = unicodedata.normalize("NFC", text)
-    syllables = [", ".join(spell_word_steps(word)) for word in _words_of(text)]
+    syllables = [SPELLING_STEP_SEPARATOR.join(spell_word_steps(word)) for word in _words_of(text)]
     if not syllables:
         return text
     if len(syllables) == 1:
@@ -479,9 +482,10 @@ def validate_audio(data, output_format):
 
 # Tốc độ audio từ vựng (hệ số atempo áp lên giọng gTTS):
 #   normal  : gTTS thường 1.0x                  → 1.25x  (hệ số 1.25)
-#   spelling: gTTS slow ≈ 0.85x (đo thực tế)    → ≈ 1.60x (hệ số 1.88; trước đây 1.3 ≈ 1.10x, +0.5x)
+#   spelling: gTTS slow ≈ 0.85x (đo thực tế)    → ≈ 1.20x (hệ số 1.4)
+#             Trước đây 1.88 (≈ 1.60x): quá nhanh, âm đầu của bước ghép bị nuốt ("a, ca" nghe thành "a").
 NORMAL_AUDIO_TEMPO = 1.25
-SPELLING_AUDIO_TEMPO = 1.88
+SPELLING_AUDIO_TEMPO = 1.4
 
 
 def generate_normal_audio(text, language, voice, output_format):

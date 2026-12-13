@@ -109,16 +109,16 @@ class GenerateVocabularyAudioTests(unittest.TestCase):
         # Spelling đọc chậm từ nội dung đánh vần; normal đọc nguyên từ, tốc độ thường.
         by_slow = {call["slow"]: call["text"] for call in engine.calls}
         self.assertEqual(by_slow[False], "quả táo")
-        self.assertIn("quờ, a, qua, hỏi, quả", by_slow[True])
+        self.assertIn("quờ. a. qua. hỏi. quả", by_slow[True])
 
     def test_custom_spelling_text_is_used_as_is(self):
         engine = FakeEngine()
-        response = self.post(engine, {"text": "bà", "spelling_text": "bờ, a, ba, huyền, bà"})
+        response = self.post(engine, {"text": "bà", "spelling_text": "bờ. a. ba. huyền. bà"})
         self.assertEqual(response.status_code, 200)
-        self.assertIn("bờ, a, ba, huyền, bà", [call["text"] for call in engine.calls])
+        self.assertIn("bờ. a. ba. huyền. bà", [call["text"] for call in engine.calls])
 
     def test_spelling_failure_still_returns_normal_audio(self):
-        engine = FakeEngine(fail_texts={"bờ, a, ba, huyền, bà"})
+        engine = FakeEngine(fail_texts={"bờ. a. ba. huyền. bà"})
         response = self.post(engine, {"text": "bà"})
 
         parts = parse_multipart(response.data, response.headers["Content-Type"])
@@ -132,7 +132,7 @@ class GenerateVocabularyAudioTests(unittest.TestCase):
 
     def test_normal_failure_still_returns_spelling_audio(self):
         engine = FakeEngine(fail_texts={"bà"})
-        response = self.post(engine, {"text": "bà", "spelling_text": "bờ, a, ba, huyền"})
+        response = self.post(engine, {"text": "bà", "spelling_text": "bờ. a. ba. huyền"})
 
         parts = parse_multipart(response.data, response.headers["Content-Type"])
         metadata = json.loads(parts["metadata"])
@@ -141,7 +141,7 @@ class GenerateVocabularyAudioTests(unittest.TestCase):
         self.assert_playable_wav(parts["spelling"])
 
     def test_both_failures_return_502_without_success(self):
-        engine = FakeEngine(fail_texts={"bà", "bờ, a, ba, huyền, bà"})
+        engine = FakeEngine(fail_texts={"bà", "bờ. a. ba. huyền. bà"})
         response = self.post(engine, {"text": "bà"})
 
         self.assertEqual(response.status_code, 502)
@@ -215,26 +215,26 @@ class VietnameseSpellingTests(unittest.TestCase):
     """Đánh vần theo cách ghép âm: âm đầu → vần → tiếng → thanh → tiếng có dấu."""
 
     CASES = {
-        "cá": "cờ, a, ca, sắc, cá",
-        "Cá": "cờ, a, ca, sắc, cá",
-        "bà": "bờ, a, ba, huyền, bà",
-        "táo": "tờ, ao, tao, sắc, táo",          # vần đọc liền, không tách a – o
-        "hoa": "hờ, oa, hoa",                     # âm đệm nằm trong vần
-        "con": "cờ, on, con",
-        "phở": "phờ, ơ, phơ, hỏi, phở",
-        "nghiêng": "ngờ, iêng, nghiêng",
-        "thuyền": "thờ, uyên, thuyên, huyền, thuyền",
-        "chuối": "chờ, uôi, chuôi, sắc, chuối",
-        "học": "hờ, ọc, học",                     # âm cuối c/ch/p/t: vần mang sẵn thanh
-        "các": "cờ, ác, các",
-        "đạp": "đờ, ạp, đạp",
-        "quả": "quờ, a, qua, hỏi, quả",
-        "gì": "giờ, i, gi, huyền, gì",
-        "gìn": "giờ, in, gin, huyền, gìn",
-        "giếng": "giờ, iêng, giêng, sắc, giếng",
-        "ăn": "ă, nờ, ăn",
-        "ếch": "ê, chờ, ếch",
-        "áo": "ao, sắc, áo",
+        "cá": "cờ. a. ca. sắc. cá",
+        "Cá": "cờ. a. ca. sắc. cá",
+        "bà": "bờ. a. ba. huyền. bà",
+        "táo": "tờ. ao. tao. sắc. táo",          # vần đọc liền, không tách a – o
+        "hoa": "hờ. oa. hoa",                     # âm đệm nằm trong vần
+        "con": "cờ. on. con",
+        "phở": "phờ. ơ. phơ. hỏi. phở",
+        "nghiêng": "ngờ. iêng. nghiêng",
+        "thuyền": "thờ. uyên. thuyên. huyền. thuyền",
+        "chuối": "chờ. uôi. chuôi. sắc. chuối",
+        "học": "hờ. ọc. học",                     # âm cuối c/ch/p/t: vần mang sẵn thanh
+        "các": "cờ. ác. các",
+        "đạp": "đờ. ạp. đạp",
+        "quả": "quờ. a. qua. hỏi. quả",
+        "gì": "giờ. i. gi. huyền. gì",
+        "gìn": "giờ. in. gin. huyền. gìn",
+        "giếng": "giờ. iêng. giêng. sắc. giếng",
+        "ăn": "ă. nờ. ăn",
+        "ếch": "ê. chờ. ếch",
+        "áo": "ao. sắc. áo",
     }
 
     def test_single_syllables(self):
@@ -251,18 +251,18 @@ class VietnameseSpellingTests(unittest.TestCase):
     def test_multi_syllable_word_spells_each_then_reads_whole(self):
         self.assertEqual(
             tts_app.build_vietnamese_spelling("con mèo"),
-            "cờ, on, con. mờ, eo, meo, huyền, mèo. con mèo",
+            "cờ. on. con. mờ. eo. meo. huyền. mèo. con mèo",
         )
 
     def test_unicode_nfd_input(self):
         import unicodedata
         self.assertEqual(
             tts_app.build_vietnamese_spelling(unicodedata.normalize("NFD", "cá")),
-            "cờ, a, ca, sắc, cá",
+            "cờ. a. ca. sắc. cá",
         )
 
     def test_legacy_spell_mode_does_not_repeat_word(self):
-        self.assertEqual(tts_app.process_spelling("cá", "spell"), "cờ, a, ca, sắc, cá")
+        self.assertEqual(tts_app.process_spelling("cá", "spell"), "cờ. a. ca. sắc. cá")
         self.assertEqual(tts_app.process_spelling("cá", "normal"), "cá")
 
 

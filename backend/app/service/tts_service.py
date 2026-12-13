@@ -436,6 +436,49 @@ class TTSService:
         await self._generate_one(db, vocab, [audio_type] if audio_type else None)
         await self._maybe_activate_lesson(db, vocab.lesson_id)
 
+    # ── Tạo lại audio đã có (đổi giọng / tốc độ đánh vần) ────────────────────
+
+    async def regenerate(self, db: Session, vocab: Vocabulary, audio_types: Iterable[str]) -> str | None:
+        """Tạo lại và GHI ĐÈ audio của một từ (kể cả khi đang ready), giữ nguyên object key.
+
+        Dùng khi đổi cách đọc ở TTS Service (vd. tốc độ / cách ngắt khi đánh vần). Lỗi KHÔNG làm hỏng
+        trạng thái hiện có: file cũ vẫn được giữ, chỉ trả về thông báo lỗi. Trả None nếu thành công.
+        """
+        targets = [t for t in AUDIO_TYPES if t in audio_types]
+        if not targets:
+            return "Không có loại audio cần tạo lại."
+        if vocab.id in self._in_progress:
+            return "Từ này đang được tạo audio."
+        self._in_progress.add(vocab.id)
+        try:
+            try:
+                results = await self._request_vocabulary_audio(vocab.word, targets)
+            except Exception as exc:
+                return str(exc)[:300] or type(exc).__name__
+            errors = []
+            for audio_type in targets:
+                outcome = results.get(audio_type)
+                if not isinstance(outcome, bytes):
+                    errors.append(f"{audio_type}: {outcome or 'không rõ lỗi'}")
+                    continue
+                try:
+                    key = await self._upload_audio(vocab.id, audio_type, outcome)
+                except Exception as exc:
+                    errors.append(f"{audio_type}: Upload MinIO thất bại: {exc}")
+                    continue
+                setattr(vocab, _key_attr(audio_type), key)
+                setattr(vocab, _status_attr(audio_type), "ready")
+            if len(errors) < len(targets):
+                vocab.audio_generated_at = datetime.utcnow()
+                vocab.tts_provider = _TTS_PROVIDER
+                if not errors:
+                    vocab.audio_error = None
+                sync_aggregate_audio_status(vocab)
+                self.repo.save(db, vocab)
+            return "; ".join(errors) or None
+        finally:
+            self._in_progress.discard(vocab.id)
+
     # ── Kiểm tra và kích hoạt lesson ─────────────────────────────────────────
 
     async def _maybe_activate_lesson(self, db: Session, lesson_id: int) -> None:
