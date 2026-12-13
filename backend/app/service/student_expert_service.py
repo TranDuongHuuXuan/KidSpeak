@@ -6,6 +6,7 @@ Quy tắc:
 - Học viên chỉ xem được bài học CÔNG KHAI: đã duyệt và đang hoạt động (giống GET /student/lessons),
   và chỉ từ vựng đã duyệt. Bài riêng tư / chưa duyệt → 404, không lộ nội dung.
 - Danh mục được suy ra từ các bài công khai của giảng viên → danh mục rỗng không hiện.
+- Điểm đánh giá (rating_average, rating_count) tính từ đánh giá đang hiển thị (expert_review_service).
 - Đăng ký = tạo liên kết student_teachers ngay (không cần giảng viên duyệt). Idempotent: đã tham gia
   thì trả lại trạng thái, không tạo trùng. Khóa dòng giảng viên (FOR UPDATE) để hai request đồng thời
   không tạo hai liên kết (bảng không có ràng buộc unique).
@@ -23,6 +24,7 @@ from app.models.role import Role
 from app.models.student_teacher import StudentTeacher
 from app.models.user import User
 from app.models.vocabulary import Vocabulary
+from app.service.expert_review_service import experts_with_min_rating, rating_stats
 from app.service.media_storage_service import media_storage_service
 from app.utils.avatar_url import resolve_avatar_url
 
@@ -89,7 +91,11 @@ class StudentExpertService:
     @staticmethod
     def _stats(db: Session, expert_ids: list[int]) -> dict[int, dict[str, int]]:
         """Số danh mục, bài công khai và học viên của nhiều giảng viên — 2 truy vấn gộp."""
-        stats = {eid: {"category_count": 0, "lesson_count": 0, "student_count": 0} for eid in expert_ids}
+        stats = {
+            eid: {"category_count": 0, "lesson_count": 0, "student_count": 0,
+                  "rating_average": None, "rating_count": 0}
+            for eid in expert_ids
+        }
         if not expert_ids:
             return stats
         for creator_id, lessons, categories in (
@@ -105,6 +111,8 @@ class StudentExpertService:
             .group_by(StudentTeacher.teacher_id)
         ):
             stats[teacher_id]["student_count"] = students
+        for expert_id, rating in rating_stats(db, expert_ids).items():
+            stats[expert_id].update(rating)
         return stats
 
     @staticmethod
@@ -134,12 +142,17 @@ class StudentExpertService:
         }
 
     # ── GET /student/experts ─────────────────────────────────────────────────
-    def list_experts(self, db: Session, student: User, search: str | None, skip: int, limit: int):
+    def list_experts(
+        self, db: Session, student: User, search: str | None, skip: int, limit: int,
+        min_rating: float | None = None,
+    ):
         enrolled = self._enrolled_ids(db, student.id)
         query = self._expert_query(db)
         query = query.filter(User.is_active.is_(True) | User.id.in_(enrolled or [0]))
         if search and search.strip():
             query = query.filter(User.full_name.ilike(f"%{search.strip()}%"))
+        if min_rating:
+            query = query.filter(User.id.in_(experts_with_min_rating(db, min_rating)))
         total = query.count()
         experts = query.order_by(User.full_name.asc(), User.id.asc()).offset(skip).limit(limit).all()
         stats = self._stats(db, [e.id for e in experts])

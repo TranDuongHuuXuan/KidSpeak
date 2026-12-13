@@ -105,6 +105,7 @@ class User(Base):
         "Review",
         back_populates="user",
         cascade="all, delete-orphan",
+        foreign_keys="Review.user_id",
     )
     activity_logs = relationship(
         "ActivityLog",
