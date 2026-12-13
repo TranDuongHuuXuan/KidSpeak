@@ -26,6 +26,7 @@ from app.models.student_topic_progress import (
 from app.models.user import User
 from app.models.vocabulary import Vocabulary
 from app.service.lesson_service import lesson_service
+from app.service.spelling_clip_service import spelling_clip_service
 
 
 class StudentLessonNotFoundError(Exception):
@@ -160,6 +161,9 @@ class StudentLessonProgressService:
                 "last_practiced_at": _iso(stat["last_at"]) if stat else None,
                 "completed": best is not None and best >= settings.word_completed_min_score,
             })
+
+        # Audio từng khối ghép tiếng lấy từ kho âm dùng chung (một truy vấn cho cả bài).
+        spelling_clip_service.attach_urls(db, [word["syllables"] for word in words])
 
         progress = self._progress_row(
             lesson.id, len(vocabularies), list(stats.values()),

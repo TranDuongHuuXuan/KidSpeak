@@ -135,6 +135,17 @@ class FakeDB:
         pass
 
 
+class NoopSpellingClips:
+    """Kho âm đánh vần giả: test của TTSService không cần DB thật cho kho âm."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def ensure_for_words(self, _db, words, **_kwargs):
+        self.calls.append(list(words))
+        return {}
+
+
 def make_vocab(vocab_id, word="bà", lesson_id=1):
     return Vocabulary(
         id=vocab_id,
@@ -163,6 +174,7 @@ class TTSServiceTests(unittest.IsolatedAsyncioTestCase):
             max_retries=2,
             retry_backoff=0,
             transport=httpx.MockTransport(self.server),
+            spelling_clips=NoopSpellingClips(),
         )
 
     # 1

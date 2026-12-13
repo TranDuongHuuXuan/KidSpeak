@@ -133,6 +133,7 @@ def analyze_syllable(text: str) -> dict:
             "initial_name": None,
             "rhyme": None,
             "rhyme_toned": None,
+            "rhyme_spoken": None,
             "base": None,
             "tone": None,
             "tone_name": None,
@@ -149,6 +150,8 @@ def analyze_syllable(text: str) -> dict:
         "initial_name": ONSETS.get(onset) if onset else None,
         "rhyme": rhyme,
         "rhyme_toned": rhyme_toned,
+        # Cách đọc vần khi đánh vần: vần có âm cuối c/ch/p/t đọc kèm thanh (học → "ọc").
+        "rhyme_spoken": rhyme_toned if split_rhyme(rhyme)[1] in STOP_CODAS else rhyme,
         "base": remove_tone(syllable),
         "tone": tone,
         "tone_name": TONE_LABELS[tone],

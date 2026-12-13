@@ -57,10 +57,16 @@ class SyllableInfo(BaseModel):
     initial_name: Optional[str] = None  # tên đọc: "mờ", "giờ"...
     rhyme: Optional[str] = None
     rhyme_toned: Optional[str] = None
+    rhyme_spoken: Optional[str] = None  # vần đọc khi đánh vần: "eo", "ọc"
     base: Optional[str] = None  # tiếng không dấu: "meo"
     tone: Optional[str] = None  # ngang/huyen/sac/hoi/nga/nang (khớp AI service)
     tone_name: Optional[str] = None
     spelling: list[str] = Field(default_factory=list)
+    # Audio từng mảnh lấy từ kho âm dùng chung (spelling_clips); None khi mảnh chưa tạo xong.
+    initial_audio_url: Optional[str] = None
+    rhyme_audio_url: Optional[str] = None
+    tone_audio_url: Optional[str] = None
+    syllable_audio_url: Optional[str] = None
 
 
 class SyllableAnalysisResponse(BaseModel):

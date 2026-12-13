@@ -170,8 +170,10 @@ class TTSService:
         max_retries: int | None = None,
         retry_backoff: float | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        spelling_clips=None,
     ):
         self.media = media
+        self._spelling_clips = spelling_clips
         self.repo = repo
         self.lesson_repo = lesson_repo
         self.base_url = (base_url or settings.tts_service_url).rstrip("/")
@@ -181,6 +183,15 @@ class TTSService:
             retry_backoff if retry_backoff is not None else settings.tts_retry_backoff_seconds
         )
         self.transport = transport
+
+    @property
+    def spelling_clips(self):
+        """Kho âm đánh vần dùng chung (app/service/spelling_clip_service.py)."""
+        if self._spelling_clips is None:
+            from app.service.spelling_clip_service import SpellingClipService
+
+            self._spelling_clips = SpellingClipService(media=self.media, tts=self)
+        return self._spelling_clips
 
     # ── Gọi TTS Service ───────────────────────────────────────────────────────
 
@@ -220,12 +231,13 @@ class TTSService:
         raise last_error  # type: ignore[misc]
 
     async def _request_vocabulary_audio(
-        self, word: str, audio_types: list[str]
+        self, word: str, audio_types: list[str], spelling_text: str | None = None
     ) -> dict[str, bytes | str]:
         """Gọi TTS Service. Trả về {audio_type: bytes (thành công) | str (thông báo lỗi)}.
 
-        Nội dung đánh vần (spelling_text) do TTS Service tạo theo quy tắc của
-        ngôn ngữ — nơi đã có sẵn bộ đánh vần tiếng Việt.
+        Nội dung đánh vần (spelling_text) mặc định do TTS Service tạo theo quy tắc của
+        ngôn ngữ — nơi đã có sẵn bộ đánh vần tiếng Việt. Truyền spelling_text để đọc
+        nguyên văn bằng giọng đánh vần (dùng cho kho âm: "trờ", "ương", "huyền").
         """
         payload = {
             "text": word,
@@ -234,6 +246,8 @@ class TTSService:
             "output_format": _OUTPUT_FORMAT,
             "types": audio_types,
         }
+        if spelling_text:
+            payload["spelling_text"] = spelling_text
         response = await self._post_with_retry(payload)
 
         if response.status_code == 502:
@@ -267,9 +281,16 @@ class TTSService:
 
     # ── Upload audio lên MinIO ────────────────────────────────────────────────
 
-    async def _upload_audio(self, vocab_id: int, audio_type: str, data: bytes) -> str:
-        """Upload WAV lên MinIO với key cố định, trả về object_key."""
-        folder, object_name = audio_object_key_for(vocab_id, audio_type)
+    async def request_clip_audio(self, text: str) -> bytes:
+        """Một mảnh của kho âm đánh vần, đọc nguyên văn bằng giọng đánh vần (chậm, ngắt rõ)
+        để khớp với audio "Đọc đánh vần" của từ. Lỗi → TTSServiceError."""
+        outcome = (await self._request_vocabulary_audio(text, ["spelling"], spelling_text=text)).get("spelling")
+        if isinstance(outcome, bytes):
+            return outcome
+        raise TTSServiceError(outcome or "TTS không trả về file audio.")
+
+    async def upload_wav(self, folder: str, object_name: str, data: bytes) -> str:
+        """Upload WAV lên MinIO với key cố định {folder}/{object_name}.wav, trả về object_key."""
         upload = UploadFile(
             filename=f"{object_name}.{_OUTPUT_FORMAT}",
             file=io.BytesIO(data),
@@ -279,6 +300,11 @@ class TTSService:
             upload, folder=folder, media_type="audio", object_name=object_name
         )
         return result["object_key"]
+
+    async def _upload_audio(self, vocab_id: int, audio_type: str, data: bytes) -> str:
+        """Upload WAV lên MinIO với key cố định, trả về object_key."""
+        folder, object_name = audio_object_key_for(vocab_id, audio_type)
+        return await self.upload_wav(folder, object_name, data)
 
     # ── Xác định audio cần tạo ────────────────────────────────────────────────
 
@@ -393,6 +419,9 @@ class TTSService:
         for vocab in vocabs:
             await self._generate_one(db, vocab)
         await self._maybe_activate_lesson(db, lesson_id)
+        # Audio từng mảnh đánh vần (âm đầu, vần, thanh, cả tiếng) cho khối ghép tiếng;
+        # mảnh đã có trong kho được dùng lại. Lỗi không ảnh hưởng audio của từ.
+        await self.spelling_clips.ensure_for_words(db, [v.word for v in vocabs])
 
         summary = {
             "total": len(vocabs),
@@ -435,6 +464,8 @@ class TTSService:
             raise ValueError(f"Vocabulary {vocab_id} đã có audio sẵn sàng.")
         await self._generate_one(db, vocab, [audio_type] if audio_type else None)
         await self._maybe_activate_lesson(db, vocab.lesson_id)
+        # Bù luôn các mảnh đánh vần còn thiếu / lỗi của từ này (mảnh đã có được bỏ qua).
+        await self.spelling_clips.ensure_for_words(db, [vocab.word])
 
     # ── Tạo lại audio đã có (đổi giọng / tốc độ đánh vần) ────────────────────
 

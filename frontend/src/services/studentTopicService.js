@@ -52,10 +52,18 @@ function normalizeSyllable(item) {
     initialName: item.initial_name ?? null,
     rhyme: item.rhyme ?? null,
     rhymeToned: item.rhyme_toned ?? null,
+    rhymeSpoken: item.rhyme_spoken ?? null,
     base: item.base ?? null,
     tone: item.tone ?? null,
     toneName: item.tone_name ?? null,
     spelling: item.spelling || [item.text],
+    // Audio từng khối lấy từ kho âm đánh vần của server; null → dùng giọng của thiết bị.
+    audio: {
+      initial: item.initial_audio_url || null,
+      rhyme: item.rhyme_audio_url || null,
+      tone: item.tone_audio_url || null,
+      syllable: item.syllable_audio_url || null,
+    },
   }
 }
 
