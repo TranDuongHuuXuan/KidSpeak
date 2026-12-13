@@ -357,6 +357,60 @@ class TTSServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(vocab.normal_audio_status, "ready")
 
 
+
+class RegenerateAudioTests(TTSServiceTests.__base__):
+    """Tạo lại (ghi đè) audio đã có — sau khi đổi tốc độ / cách ngắt đánh vần ở TTS Service."""
+
+    build = TTSServiceTests.build
+
+    async def ready_vocab(self, server=None):
+        vocab = make_vocab(5, word="cá")
+        service = self.build([vocab], server=server)
+        await service._generate_one(FakeDB(), vocab)
+        self.assertEqual(vocab.audio_status, "ready")
+        self.media.objects["vocabularies/5/spelling.wav"] = b"old"
+        self.server.requests.clear()
+        return vocab, service
+
+    async def test_overwrites_ready_audio_at_same_key(self):
+        vocab, service = await self.ready_vocab()
+        error = await service.regenerate(FakeDB(), vocab, ["spelling"])
+        self.assertIsNone(error)
+        self.assertEqual(self.server.requests[0]["types"], ["spelling"])
+        self.assertNotEqual(self.media.objects["vocabularies/5/spelling.wav"], b"old")
+        self.assertEqual(vocab.spelling_audio_object_key, "vocabularies/5/spelling.wav")
+        self.assertEqual((vocab.spelling_audio_status, vocab.audio_status), ("ready", "ready"))
+
+    async def test_failure_keeps_old_audio_and_ready_status(self):
+        vocab, service = await self.ready_vocab()
+        service.transport = httpx.MockTransport(FakeTTSServer(fail={"spelling"}))
+        error = await service.regenerate(FakeDB(), vocab, ["spelling"])
+        self.assertIn("spelling engine error", error)
+        self.assertEqual(self.media.objects["vocabularies/5/spelling.wav"], b"old")
+        self.assertEqual((vocab.spelling_audio_status, vocab.audio_status), ("ready", "ready"))
+
+        service.transport = httpx.MockTransport(FakeTTSServer(down=True))
+        self.assertIn("TTS Service", await service.regenerate(FakeDB(), vocab, ["spelling"]))
+        self.assertEqual(vocab.spelling_audio_status, "ready")
+
+    async def test_script_runs_each_word_and_reports_failures(self):
+        from app.scripts import regenerate_audio
+
+        good, bad = make_vocab(1, word="bà"), make_vocab(2, word="cá")
+        service = self.build([good, bad])
+
+        async def regenerate(db, vocab, types):
+            return "lỗi mạng" if vocab is bad else None
+
+        service.regenerate = regenerate
+        lines = []
+        done, failed = await regenerate_audio.run(FakeDB(), [good, bad], ["spelling"],
+                                                  service=service, delay=0, retries=1, out=lines.append)
+        self.assertEqual((done, [v.id for v, _ in failed]), (1, [2]))
+        self.assertTrue(lines[0].endswith("OK    #1 bà"))
+        self.assertIn("LỖI  #2 cá: lỗi mạng", lines[1])
+
+
 class ParseMultipartTests(unittest.TestCase):
     def test_binary_payload_with_crlf_is_preserved(self):
         payload = b"RIFF\r\n\r\n--not-boundary\r\n\x00\xff"
