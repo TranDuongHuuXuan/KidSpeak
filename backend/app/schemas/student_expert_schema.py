@@ -21,6 +21,9 @@ class StudentExpertItem(BaseModel):
     category_count: int
     lesson_count: int
     student_count: int
+    # Điểm trung bình đánh giá đang hiển thị; None khi chưa có đánh giá.
+    rating_average: Optional[float] = None
+    rating_count: int = 0
     enrollment_status: EnrollmentStatus
     # Chưa có chức năng hủy tham gia nên chưa có trạng thái CANCELLED; giữ trường cho tương lai.
     can_reenroll: Optional[bool] = None

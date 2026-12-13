@@ -26,8 +26,8 @@ const selected = ref(null)
 const drawerOpen = ref(false)
 // Giảng viên đã tham gia → hỏi "vào học ngay?" trước khi mở chi tiết.
 const enrolledPrompt = ref(null)
-// Lọc theo đánh giá: CHỈ GIAO DIỆN — chưa có API đánh giá nên chưa gửi lên backend.
-const ratingFilter = ref('')
+// Lọc theo điểm đánh giá trung bình (?rating= trên URL, gửi lên API là min_rating).
+const ratingFilter = ref(String(route.query.rating || ''))
 
 const currentSearch = () => String(route.query.q || '')
 const currentSkip = () => Math.max(0, (Number(route.query.page) || 1) - 1) * limit.value
@@ -39,7 +39,12 @@ async function load() {
   errorMessage.value = ''
   endpointMissing.value = false
   try {
-    const response = await studentExpertService.list({ search: currentSearch(), skip: currentSkip(), limit: limit.value })
+    const response = await studentExpertService.list({
+      search: currentSearch(),
+      minRating: Number(route.query.rating) || null,
+      skip: currentSkip(),
+      limit: limit.value,
+    })
     if (id !== requestId) return
     experts.value = response?.data || []
     total.value = response?.pagination?.total ?? experts.value.length
@@ -66,6 +71,7 @@ watch(searchInput, (value) => {
   searchTimer = setTimeout(() => updateQuery({ q: value.trim() || undefined, page: undefined }), 350)
 })
 onBeforeUnmount(() => clearTimeout(searchTimer))
+watch(ratingFilter, (value) => updateQuery({ rating: value || undefined, page: undefined }))
 
 function onPage({ skip, limit: nextLimit }) {
   const limitChanged = nextLimit !== limit.value
@@ -100,7 +106,12 @@ function onEnrolled({ expertId, enrollment_status: status }) {
   if (item) item.enrollment_status = status
 }
 
-watch(() => [route.query.q, route.query.page], load, { immediate: true })
+function onRated({ expertId, rating_average: average, rating_count: count }) {
+  const item = experts.value.find((expert) => expert.id === expertId)
+  if (item) Object.assign(item, { rating_average: average, rating_count: count })
+}
+
+watch(() => [route.query.q, route.query.page, route.query.rating], load, { immediate: true })
 </script>
 
 <template>
@@ -125,7 +136,7 @@ watch(() => [route.query.q, route.query.page], load, { immediate: true })
       <div class="flex items-center gap-3">
         <label class="flex min-h-11 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 shadow-sm focus-within:border-amber-400">
           <span class="text-xs font-semibold text-slate-500">Đánh giá</span>
-          <select v-model="ratingFilter" class="bg-transparent py-2 text-sm font-bold text-kids-text outline-none" aria-label="Lọc theo đánh giá" title="Bộ lọc đánh giá sẽ hoạt động khi có chức năng đánh giá giảng viên">
+          <select v-model="ratingFilter" class="bg-transparent py-2 text-sm font-bold text-kids-text outline-none" aria-label="Lọc theo đánh giá">
             <option v-for="option in RATING_FILTERS" :key="option.value" :value="option.value">{{ option.label }}</option>
           </select>
         </label>
@@ -149,7 +160,7 @@ watch(() => [route.query.q, route.query.page], load, { immediate: true })
       <AppPagination :skip="currentSkip()" :limit="limit" :total="total" :page-size-options="PAGE_SIZE_OPTIONS" item-label="giảng viên" :disabled="loading" @change="onPage" />
     </div>
 
-    <ExpertDetailDrawer :open="drawerOpen" :expert="selected" @close="drawerOpen = false" @enrolled="onEnrolled" />
+    <ExpertDetailDrawer :open="drawerOpen" :expert="selected" @close="drawerOpen = false" @enrolled="onEnrolled" @rated="onRated" />
     <EnrolledExpertDialog
       v-if="enrolledPrompt"
       :expert-name="enrolledPrompt.full_name"

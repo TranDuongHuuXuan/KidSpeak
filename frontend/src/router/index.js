@@ -102,6 +102,7 @@ const routes = [
       { path: 'progress', name: 'ExpertProgress', component: () => import('../views/expert/ExpertStudents.vue'), meta: { title: 'Tiến độ học tập', requiresAuth: true, roles: ['EXPERT'] } },
       { path: 'students', name: 'ExpertStudents', component: () => import('../views/expert/ExpertStudents.vue'), meta: { title: 'Theo dõi học viên', requiresAuth: true, roles: ['EXPERT'] } },
       { path: 'students/:studentId(\d+)/learning-paths', name: 'ExpertStudentProfile', component: () => import('../views/expert/ExpertStudentProfile.vue'), meta: { title: 'Hồ sơ học viên', requiresAuth: true, roles: ['EXPERT'] } },
+      { path: 'reviews', name: 'ExpertReviews', component: () => import('../views/expert/ExpertReviews.vue'), meta: { title: 'Đánh giá từ học viên', requiresAuth: true, roles: ['EXPERT'] } },
       { path: 'resources', name: 'ExpertResources', component: () => import('../views/expert/ExpertResources.vue'), meta: { title: 'Kho học liệu', role: 'Expert' } },
       { path: 'messages', name: 'ExpertMessages', component: () => import('../views/expert/ExpertChat.vue'), meta: { title: 'Tin nhắn', role: 'Expert' } },
       // Đường dẫn cũ: hộp thư Admin đã gộp vào trang Tin nhắn chung.
@@ -144,6 +145,7 @@ const routes = [
       { path: 'notifications', name: 'AdminNotifications', component: AdminNotifications, meta: { title: 'Thông báo hệ thống' } },
       { path: 'settings', name: 'AdminSettings', component: AdminSettings, meta: { title: 'Cấu hình hệ thống' } },
       { path: 'guest-learning', name: 'AdminGuestLearning', component: () => import('../views/admin/AdminGuestLearning.vue'), meta: { title: 'Học thử' } },
+      { path: 'expert-reviews', name: 'AdminExpertReviews', component: () => import('../views/admin/AdminExpertReviews.vue'), meta: { title: 'Đánh giá giảng viên' } },
       { path: 'resource-review', name: 'AdminResourceReview', component: () => import('../views/admin/AdminResourceReview.vue'), meta: { title: 'Duyệt kho học liệu' } },
       { path: 'summary', name: 'AdminSummary', component: AdminSummary, meta: { title: 'Tổng hợp' } },
     ],

@@ -49,6 +49,7 @@ const links = [
   { name: 'AdminVerification', label: 'Xác thực giáo viên', icon: 'verify' },
   { name: 'AdminLessons', label: 'Kiểm duyệt bài học', icon: 'lessons' },
   { name: 'AdminResourceReview', label: 'Duyệt kho học liệu', icon: 'check' },
+  { name: 'AdminExpertReviews', label: 'Đánh giá giảng viên', icon: 'star' },
   { name: 'AdminNotifications', label: 'Thông báo', icon: 'bell' },
   { name: 'AdminGuestLearning', label: 'Học thử', icon: 'play' },
   { name: 'AdminSettings', label: 'Cấu hình hệ thống', icon: 'settings' },

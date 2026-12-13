@@ -10,7 +10,7 @@ import ExpertLessonList from './ExpertLessonList.vue'
 import ExpertLessonPreview from './ExpertLessonPreview.vue'
 import ExpertReviewSection from './ExpertReviewSection.vue'
 import StarRating from './StarRating.vue'
-import { PLACEHOLDER_RATING, friendlyError } from './expertDirectoryFormat'
+import { friendlyError } from './expertDirectoryFormat'
 
 // Panel trượt từ phải: thông tin giảng viên → danh mục → bài học → xem trước bài học.
 // Điều hướng nằm TRONG panel (không đổi route) nên danh sách phía sau giữ nguyên tìm kiếm / trang.
@@ -18,7 +18,7 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   expert: { type: Object, default: null }, // bản tóm tắt từ danh sách — hiện ngay khi panel mở
 })
-const emit = defineEmits(['close', 'enrolled'])
+const emit = defineEmits(['close', 'enrolled', 'rated'])
 
 const detail = ref(null)
 const loading = ref(false)
@@ -43,6 +43,13 @@ const closeButton = ref(null)
 let returnFocusTo = null
 
 const info = computed(() => detail.value || props.expert || {})
+
+// Học viên vừa gửi / sửa / xóa đánh giá → cập nhật điểm ở đầu khung và thẻ trong danh sách.
+function onReviewSummary(summary) {
+  const rating = { rating_average: summary.average, rating_count: summary.total }
+  detail.value = { ...(detail.value || props.expert), ...rating }
+  emit('rated', { expertId: info.value.id, ...rating })
+}
 const status = computed(() => info.value.enrollment_status || ENROLLMENT.NONE)
 const inactive = computed(() => info.value.is_active === false)
 const stats = computed(() => [
@@ -210,7 +217,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   <h2 class="text-2xl font-extrabold text-kids-text">{{ info.full_name }}</h2>
                   <p v-if="info.specialty" class="mt-0.5 font-bold text-kids-cta">{{ info.specialty }}</p>
                   <a v-if="info.email" :href="`mailto:${info.email}`" class="mt-1 inline-flex max-w-full items-center gap-1 text-sm text-slate-600 hover:text-sky-700"><AdminIcon name="message" :size="14" class="shrink-0" /><span class="truncate">{{ info.email }}</span></a>
-                  <StarRating :value="PLACEHOLDER_RATING" size="text-base" class="mt-1 flex" />
+                  <StarRating :value="info.rating_average ?? null" :count="info.rating_count || null" size="text-base" class="mt-1 flex" />
                   <ul v-if="stats.length" class="mt-2 flex flex-wrap gap-2">
                     <li v-for="item in stats" :key="item.key" class="rounded-full bg-white/80 px-2.5 py-1 text-xs font-bold text-sky-800">{{ info[item.key] }} {{ item.label }}</li>
                   </ul>
@@ -248,7 +255,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </div>
             <ExpertCategoryList v-else :categories="detail?.categories || []" @select="openCategory" />
 
-            <ExpertReviewSection :summary="{ average: PLACEHOLDER_RATING, total: 0 }" />
+            <ExpertReviewSection v-if="info.id" :expert-id="info.id" :enrolled="status === ENROLLMENT.ENROLLED" @summary-change="onReviewSummary" />
           </template>
 
           <ExpertLessonList

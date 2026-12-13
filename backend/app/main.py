@@ -31,6 +31,7 @@ from app.controller.learning_resource_controller import learning_resource_router
 from app.controller.admin_resource_review_controller import admin_resource_review_router
 from app.controller.expert_learning_path_controller import expert_learning_path_router
 from app.controller.student_learning_path_controller import student_learning_path_router
+from app.controller.expert_review_controller import admin_expert_review_router, expert_review_router
 from app.controller.student_expert_controller import student_expert_router
 from app.controller.student_achievement_controller import student_achievement_router
 from app.controller.student_pronunciation_controller import student_pronunciation_router
@@ -173,6 +174,8 @@ app.include_router(admin_resource_review_router, prefix=API_PREFIX)
 app.include_router(expert_learning_path_router, prefix=API_PREFIX)
 app.include_router(student_learning_path_router, prefix=API_PREFIX)
 app.include_router(student_expert_router, prefix=API_PREFIX)
+app.include_router(expert_review_router, prefix=API_PREFIX)
+app.include_router(admin_expert_review_router, prefix=API_PREFIX)
 app.include_router(student_achievement_router, prefix=API_PREFIX)
 app.include_router(student_pronunciation_router, prefix=API_PREFIX)
 app.include_router(system_router, prefix=API_PREFIX)

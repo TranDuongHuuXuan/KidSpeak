@@ -35,6 +35,7 @@ const allGroups = [
     links: [
       { name: 'ExpertProgress', label: 'Tiến độ học tập', icon: 'chart' },
       { name: 'ExpertStudents', label: 'Theo dõi học viên', icon: 'users' },
+      { name: 'ExpertReviews', label: 'Đánh giá từ học viên', icon: 'star' },
     ],
   },
   {
