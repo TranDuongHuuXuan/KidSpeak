@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import PronunciationGuidePanel from './PronunciationGuidePanel.vue'
 import { rhymeSpeech } from './toneGuide'
 
@@ -10,14 +10,28 @@ const emptyGuide = { initial: null, final: null, tone: null, mouthShape: null, c
 const makeWord = (syllables, guide = emptyGuide) => ({ id: '1', word: syllables.map((s) => s.text).join(' '), syllables, pronunciationGuide: guide })
 
 let spoken
+let played
+let playFails
 beforeEach(() => {
   spoken = []
+  played = []
+  playFails = false
+  window.Audio = class {
+    constructor(url) { this.url = url }
+    play() {
+      if (playFails) return Promise.reject(new Error('not allowed'))
+      played.push(this.url)
+      return Promise.resolve()
+    }
+    pause() {}
+  }
   window.speechSynthesis = { speak: vi.fn((request) => spoken.push(request.text)), cancel: vi.fn() }
   window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
 })
 afterEach(() => {
   delete window.speechSynthesis
   delete window.SpeechSynthesisUtterance
+  delete window.Audio
 })
 
 describe('PronunciationGuidePanel', () => {
@@ -38,7 +52,7 @@ describe('PronunciationGuidePanel', () => {
     await wrapper.find('[data-test="tile-rhyme"]').trigger('click')
     await wrapper.find('[data-test="tile-tone"]').trigger('click')
     await wrapper.find('[data-test="tile-whole"]').trigger('click')
-    expect(spoken).toEqual(['mờ', 'eo', 'thanh huyền', 'mèo'])
+    expect(spoken).toEqual(['mờ', 'eo', 'huyền', 'mèo'])
   })
 
   it('tiếng không có âm đầu hiện ô trống, mỗi tiếng của từ nhiều tiếng một hàng', () => {
@@ -62,6 +76,33 @@ describe('PronunciationGuidePanel', () => {
     expect(notes.text()).not.toContain('Âm đầu')
   })
 
+  it('khối có audio của kho âm thì phát file server, không dùng giọng thiết bị', async () => {
+    const withAudio = { ...meo, audio: { initial: 'https://m.test/clips/1.wav', rhyme: null, tone: null, syllable: null } }
+    const wrapper = mount(PronunciationGuidePanel, { props: { word: makeWord([withAudio]) } })
+    await wrapper.find('[data-test="tile-initial"]').trigger('click')
+    expect(played).toEqual(['https://m.test/clips/1.wav'])
+    expect(spoken).toEqual([])
+    await wrapper.find('[data-test="tile-rhyme"]').trigger('click')
+    expect(spoken).toEqual(['eo'])
+  })
+
+  it('file audio lỗi thì chuyển sang giọng của thiết bị', async () => {
+    playFails = true
+    const withAudio = { ...meo, audio: { initial: 'https://m.test/clips/1.wav' } }
+    const wrapper = mount(PronunciationGuidePanel, { props: { word: makeWord([withAudio]) } })
+    await wrapper.find('[data-test="tile-initial"]').trigger('click')
+    await flushPromises()
+    expect(spoken).toEqual(['mờ'])
+  })
+
+  it('vần có âm cuối c/ch/p/t hiện và đọc kèm thanh (học → ọc)', async () => {
+    const hoc = { text: 'học', valid: true, initial: 'h', initialName: 'hờ', rhyme: 'oc', rhymeToned: 'ọc', rhymeSpoken: 'ọc', tone: 'nang', toneName: 'nặng', spelling: ['hờ', 'ọc', 'học'] }
+    const wrapper = mount(PronunciationGuidePanel, { props: { word: makeWord([hoc]) } })
+    expect(wrapper.find('[data-test="tile-rhyme"]').text()).toContain('ọc')
+    await wrapper.find('[data-test="tile-rhyme"]').trigger('click')
+    expect(spoken).toEqual(['ọc'])
+  })
+
   it('chưa có dữ liệu tách tiếng thì nhắc bé nghe đọc mẫu', () => {
     const wrapper = mount(PronunciationGuidePanel, { props: { word: makeWord([]) } })
     expect(wrapper.find('[data-test="guide-fallback"]').exists()).toBe(true)
@@ -73,5 +114,6 @@ describe('rhymeSpeech', () => {
     expect(rhymeSpeech({ rhyme: 'oc', rhymeToned: 'ọc' })).toBe('ọc')
     expect(rhymeSpeech({ rhyme: 'ach', rhymeToned: 'ách' })).toBe('ách')
     expect(rhymeSpeech({ rhyme: 'eo', rhymeToned: 'èo' })).toBe('eo')
+    expect(rhymeSpeech({ rhyme: 'oc', rhymeToned: 'ọc', rhymeSpoken: 'ọc' })).toBe('ọc')
   })
 })

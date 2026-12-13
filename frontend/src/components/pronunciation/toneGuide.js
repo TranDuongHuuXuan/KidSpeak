@@ -14,10 +14,12 @@ export const TONE_GUIDE = {
 const STOP_CODA = /(ch|c|p|t)$/
 
 /**
- * Chữ dùng để đọc mẫu cho khối vần. Vần có âm cuối c/ch/p/t luôn đọc kèm thanh
+ * Vần hiển thị và đọc trên khối vần. Vần có âm cuối c/ch/p/t luôn đọc kèm thanh
  * (học → "ọc"), giống bước đánh vần của TTS service; vần khác đọc không dấu ("an").
+ * Backend đã tính sẵn (rhymeSpoken); tự tính khi dữ liệu cũ chưa có trường này.
  */
 export function rhymeSpeech(syllable) {
+  if (syllable?.rhymeSpoken) return syllable.rhymeSpoken
   if (!syllable?.rhyme) return ''
   return STOP_CODA.test(syllable.rhyme) && syllable.rhymeToned ? syllable.rhymeToned : syllable.rhyme
 }

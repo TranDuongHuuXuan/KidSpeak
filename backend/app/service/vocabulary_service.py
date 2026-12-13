@@ -301,6 +301,7 @@ class VocabularyService:
         if audio_type is not None and audio_type not in AUDIO_TYPES:
             raise ValueError("Loại audio phải là 'spelling' hoặc 'normal'.")
         await tts_service._generate_one(db, vocab, [audio_type] if audio_type else None)
+        await tts_service.spelling_clips.ensure_for_words(db, [vocab.word])
         vocab = self.repo.get(db, vocab_id)
         return self._vocab_data(vocab)
 

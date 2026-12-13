@@ -22,29 +22,38 @@ const expertNotes = computed(() => {
 })
 const mistakes = computed(() => props.word.pronunciationGuide?.commonMistakes || [])
 
-// ── Đọc mẫu từng khối bằng giọng tiếng Việt của thiết bị ──────────────────
+// ── Đọc mẫu từng khối ─────────────────────────────────────────────────────
+// Ưu tiên audio của kho âm đánh vần trên server (cùng giọng với "Đọc đánh vần");
+// mảnh chưa có audio hoặc phát lỗi → giọng tiếng Việt của thiết bị.
 const playingKey = ref('')
 const message = ref('')
+let audio = null
 
 function stop() {
+  if (audio) {
+    audio.onended = null
+    audio.onerror = null
+    audio.pause()
+    audio = null
+  }
   window.speechSynthesis?.cancel()
   playingKey.value = ''
 }
 
-function speak(key, text) {
-  if (!text) return
-  const wasPlaying = playingKey.value === key
-  stop()
-  message.value = ''
-  if (wasPlaying) return
+function finish(key) {
+  if (playingKey.value === key) playingKey.value = ''
+}
+
+function speakWithDevice(key, text) {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    playingKey.value = ''
     message.value = 'Thiết bị chưa hỗ trợ giọng đọc. Con bấm "Đọc đánh vần" ở trên nhé!'
     return
   }
   const request = new SpeechSynthesisUtterance(text)
   request.lang = 'vi-VN'
   request.rate = 0.75
-  request.onend = () => { if (playingKey.value === key) playingKey.value = '' }
+  request.onend = () => finish(key)
   request.onerror = () => {
     playingKey.value = ''
     message.value = 'Chưa phát được giọng đọc. Con bấm "Đọc đánh vần" ở trên nhé!'
@@ -53,13 +62,39 @@ function speak(key, text) {
   window.speechSynthesis.speak(request)
 }
 
+function speak(block) {
+  if (!block?.say) return
+  const { key, say, url } = block
+  const wasPlaying = playingKey.value === key
+  stop()
+  message.value = ''
+  if (wasPlaying) return // bấm lần nữa = dừng
+  if (!url) {
+    speakWithDevice(key, say)
+    return
+  }
+  const current = new Audio(url)
+  audio = current
+  const fallback = () => {
+    if (audio !== current) return // bé đã bấm khối khác
+    audio = null
+    speakWithDevice(key, say)
+  }
+  current.onended = () => finish(key)
+  current.onerror = fallback
+  playingKey.value = key
+  current.play().catch(fallback)
+}
+
 function blocksOf(syllable, index) {
   const tone = TONE_GUIDE[syllable.tone] || TONE_GUIDE.ngang
+  const urls = syllable.audio || {}
   return {
-    initial: { key: `${index}-initial`, letter: syllable.initial, say: syllable.initialName },
-    rhyme: { key: `${index}-rhyme`, letter: syllable.rhyme, say: rhymeSpeech(syllable) },
-    tone: { key: `${index}-tone`, name: syllable.toneName, say: `thanh ${syllable.toneName}`, ...tone },
-    whole: { key: `${index}-whole`, say: syllable.text },
+    initial: { key: `${index}-initial`, say: syllable.initialName, url: urls.initial },
+    rhyme: { key: `${index}-rhyme`, say: rhymeSpeech(syllable), url: urls.rhyme },
+    // Đọc tên thanh giống bước đánh vần ("huyền"), dùng chung mảnh với audio đánh vần.
+    tone: { key: `${index}-tone`, say: syllable.toneName, url: urls.tone, ...tone },
+    whole: { key: `${index}-whole`, say: syllable.text, url: urls.syllable },
   }
 }
 
@@ -95,7 +130,7 @@ onBeforeUnmount(stop)
               :class="{ 'tile-playing': playingKey === blocksOf(syllable, index).initial.key }"
               :aria-label="`Nghe âm đầu ${syllable.initialName}`"
               data-test="tile-initial"
-              @click="speak(blocksOf(syllable, index).initial.key, blocksOf(syllable, index).initial.say)"
+              @click="speak(blocksOf(syllable, index).initial)"
             >
               <span class="text-3xl font-extrabold sm:text-4xl">{{ syllable.initial }}</span>
               <span class="text-xs font-bold opacity-80">{{ syllable.initialName }}</span>
@@ -114,9 +149,9 @@ onBeforeUnmount(stop)
               :class="{ 'tile-playing': playingKey === blocksOf(syllable, index).rhyme.key }"
               :aria-label="`Nghe vần ${blocksOf(syllable, index).rhyme.say}`"
               data-test="tile-rhyme"
-              @click="speak(blocksOf(syllable, index).rhyme.key, blocksOf(syllable, index).rhyme.say)"
+              @click="speak(blocksOf(syllable, index).rhyme)"
             >
-              <span class="text-3xl font-extrabold sm:text-4xl">{{ syllable.rhyme }}</span>
+              <span class="text-3xl font-extrabold sm:text-4xl">{{ blocksOf(syllable, index).rhyme.say }}</span>
               <span class="text-xs font-bold opacity-80">vần</span>
             </button>
 
@@ -129,7 +164,7 @@ onBeforeUnmount(stop)
               :class="{ 'tile-playing': playingKey === blocksOf(syllable, index).tone.key }"
               :aria-label="`Nghe thanh ${syllable.toneName}`"
               data-test="tile-tone"
-              @click="speak(blocksOf(syllable, index).tone.key, blocksOf(syllable, index).tone.say)"
+              @click="speak(blocksOf(syllable, index).tone)"
             >
               <svg viewBox="0 0 48 32" class="h-9 w-14 sm:h-10 sm:w-16" aria-hidden="true">
                 <path
@@ -163,7 +198,7 @@ onBeforeUnmount(stop)
               :class="{ 'tile-playing': playingKey === blocksOf(syllable, index).whole.key }"
               :aria-label="`Nghe tiếng ${syllable.text}`"
               data-test="tile-whole"
-              @click="speak(blocksOf(syllable, index).whole.key, blocksOf(syllable, index).whole.say)"
+              @click="speak(blocksOf(syllable, index).whole)"
             >
               <span class="text-3xl font-extrabold sm:text-4xl">{{ syllable.text }}</span>
               <AdminIcon name="volume" :size="15" class="text-kids-cta" />
@@ -182,7 +217,7 @@ onBeforeUnmount(stop)
             type="button"
             class="tile border-kids-cta/30 bg-white text-kids-text"
             :aria-label="`Nghe tiếng ${syllable.text}`"
-            @click="speak(`${index}-whole`, syllable.text)"
+            @click="speak({ key: `${index}-whole`, say: syllable.text, url: syllable.audio?.syllable })"
           >
             <span class="text-3xl font-extrabold">{{ syllable.text }}</span>
             <AdminIcon name="volume" :size="15" class="text-kids-cta" />
