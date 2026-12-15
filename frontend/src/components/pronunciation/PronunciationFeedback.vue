@@ -26,6 +26,5 @@ defineProps({
         <p class="mt-2 text-xs leading-5 text-sky-900/80">{{ result.retryGuide }} {{ result.suggestion }}</p>
       </article>
     </div>
-    <p class="mt-3 text-[10px] text-slate-400">Các nhận xét trên là dữ liệu minh họa, không được suy ra từ âm thanh của con.</p>
   </section>
 </template>

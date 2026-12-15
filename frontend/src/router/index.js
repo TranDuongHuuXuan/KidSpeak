@@ -96,7 +96,8 @@ const routes = [
       { path: 'lessons', name: 'ExpertLessons', component: ExpertLessons, meta: { title: 'Quản lý bài học', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
       { path: 'lesson-categories/:categoryId/vocabularies', name: 'ExpertCategoryVocabularies', redirect: (to) => ({ name: 'ExpertVocabulary', query: { category_id: to.params.categoryId } }) },
       { path: 'lessons/:lessonId/vocabularies', name: 'ExpertLessonVocabularies', component: () => import('../views/expert/ExpertVocabularies.vue'), meta: { title: 'Quản lý từ vựng', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
-      { path: 'topics', name: 'ExpertTopics', component: ExpertWorkspace, meta: { title: 'Quản lý chủ đề', expertSection: 'topics', role: 'Expert' } },
+      // Đường dẫn cũ: trang chủ đề minh họa đã thay bằng trang quản lý chủ đề thật.
+      { path: 'topics', name: 'ExpertTopics', redirect: { name: 'ExpertLessonCategories' } },
       { path: 'vocabulary', name: 'ExpertVocabulary', component: () => import('../views/expert/ExpertVocabularies.vue'), meta: { title: 'Quản lý từ vựng', requiresAuth: true, roles: ['EXPERT', 'ADMIN'] } },
       { path: 'learning-paths', name: 'ExpertPaths', component: () => import('../views/expert/ExpertLearningPaths.vue'), meta: { title: 'Lộ trình học tập', requiresAuth: true, roles: ['EXPERT'] } },
       { path: 'progress', name: 'ExpertProgress', component: () => import('../views/expert/ExpertStudents.vue'), meta: { title: 'Tiến độ học tập', requiresAuth: true, roles: ['EXPERT'] } },
@@ -108,7 +109,7 @@ const routes = [
       // Đường dẫn cũ: hộp thư Admin đã gộp vào trang Tin nhắn chung.
       { path: 'admin-messages', name: 'ExpertAdminMessages', redirect: { name: 'ExpertMessages' } },
       { path: 'profile', name: 'ExpertProfile', component: ExpertWorkspace, meta: { title: 'Hồ sơ cá nhân', expertSection: 'profile', role: 'Expert' } },
-      { path: 'settings', name: 'ExpertSettings', component: ExpertWorkspace, meta: { title: 'Cài đặt', expertSection: 'settings', role: 'Expert' } },
+      { path: 'settings', name: 'ExpertSettings', redirect: { name: 'ExpertProfile' } },
     ],
   },
   {

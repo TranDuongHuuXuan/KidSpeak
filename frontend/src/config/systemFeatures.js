@@ -29,7 +29,6 @@ export const FEATURE_ROUTES = Object.freeze({
     'ExpertLessonCategories',
     'ExpertLessons',
     'ExpertLessonVocabularies',
-    'ExpertTopics',
     'ExpertVocabulary',
   ],
   'expert.learning_paths': ['ExpertPaths'],

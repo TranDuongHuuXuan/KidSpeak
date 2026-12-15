@@ -13,11 +13,6 @@ class Role(Base):
     name = Column(String(100), nullable=False, unique=True)
     description = Column(Text, nullable=True)
 
-    role_permissions = relationship(
-        "RolePermission",
-        back_populates="role",
-        cascade="all, delete-orphan",
-    )
     users = relationship("User", back_populates="role")
 
     def __repr__(self) -> str:

@@ -49,7 +49,6 @@ const allGroups = [
     title: 'Cá nhân',
     links: [
       { name: 'ExpertProfile', label: 'Hồ sơ cá nhân', icon: 'profile' },
-      { name: 'ExpertSettings', label: 'Cài đặt', icon: 'settings' },
     ],
   },
 ]
