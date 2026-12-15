@@ -1,28 +1,16 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onMounted, ref } from 'vue'
 import AdminIcon from '../../components/admin/AdminIcon.vue'
-import { expertData } from '../../data/expertMockData'
-import { expertService, notifyExpert } from '../../services/expertService'
+import { notifyExpert } from '../../services/expertService'
 import { authService } from '../../services/authService'
 import { mediaStorageService } from '../../services/mediaStorageService'
 import { expertStudentService } from '../../services/expertStudentService'
 import AppPagination from '../../components/common/AppPagination.vue'
 import ChangePasswordPanel from '../../components/common/ChangePasswordPanel.vue'
-import { toast } from '../../composable/useToast'
 import { initialsOf, roleLabelOf, useCurrentAccount } from '../../composable/useCurrentAccount'
 import { authStore } from '../../stores/authStore'
 
-const route = useRoute()
-const router = useRouter()
-const search = ref('')
-const statusFilter = ref('')
-const page = ref(1)
-const pageSize = 8
-const modalOpen = ref(false)
-const editing = ref(null)
-const selected = ref(null)
-const form = ref({})
+// Trang hồ sơ cá nhân của giảng viên.
 const account = useCurrentAccount()
 // Ảnh đại diện dùng chung với header/sidebar để đổi ảnh là cập nhật ở mọi nơi.
 const profileImage = account.avatarUrl
@@ -60,66 +48,11 @@ function onStudentsPage({ skip, limit }) {
 }
 const profile = ref({ id: null, name: '', email: '', dateOfBirth: '', role: '', roleKey: '', specialty: '', bio: '', createdAt: '', updatedAt: '', isActive: false })
 
-const configs = {
-  topics: {
-    collection: 'topics',
-    title: 'Quản lý chủ đề',
-    description: 'Tạo và tổ chức các chủ đề học tập thuộc phạm vi giảng dạy của bạn.',
-    action: 'Tạo chủ đề',
-    columns: [['id', 'Mã chủ đề'], ['title', 'Tiêu đề'], ['level', 'Cấp độ'], ['order', 'Thứ tự'], ['words', 'Từ vựng'], ['status', 'Trạng thái'], ['createdAt', 'Ngày tạo']],
-    fields: [
-      { key: 'title', label: 'Tiêu đề chủ đề', required: true },
-      { key: 'description', label: 'Mô tả', type: 'textarea' },
-      { key: 'level', label: 'Cấp độ', type: 'select', options: ['Cơ bản', 'Trung cấp', 'Nâng cao'] },
-      { key: 'order', label: 'Thứ tự hiển thị', type: 'number' },
-      { key: 'status', label: 'Trạng thái', type: 'select', options: ['Bản nháp', 'Đã xuất bản', 'Ẩn'] },
-      { key: 'words', label: 'Số từ vựng', type: 'number' },
-    ],
-  },
-  vocabulary: {
-    collection: 'vocabulary',
-    title: 'Quản lý từ vựng',
-    description: 'Quản lý từ chuẩn, phiên âm và tư liệu minh họa cho chủ đề.',
-    action: 'Thêm từ vựng',
-    columns: [['id', 'Mã từ'], ['word', 'Từ chuẩn'], ['phonetic', 'Phiên âm'], ['topic', 'Chủ đề'], ['media', 'Hình ảnh'], ['order', 'Thứ tự'], ['status', 'Trạng thái']],
-    fields: [
-      { key: 'word', label: 'Từ chuẩn', required: true },
-      { key: 'topic', label: 'Chủ đề', type: 'select', options: expertData.topics.map((topic) => topic.title) },
-      { key: 'phonetic', label: 'Phiên âm' },
-      { key: 'meaning', label: 'Ý nghĩa', type: 'textarea' },
-      { key: 'order', label: 'Thứ tự hiển thị', type: 'number' },
-      { key: 'media', label: 'Tên hình ảnh (tùy chọn)' },
-      { key: 'status', label: 'Trạng thái', type: 'select', options: ['Bản nháp', 'Đã xuất bản', 'Ẩn'] },
-    ],
-  },
-  resources: {
-    collection: 'resources',
-    title: 'Kho học liệu',
-    description: 'Sắp xếp học liệu theo chủ đề để sử dụng trong nội dung giảng dạy.',
-    action: 'Thêm học liệu',
-    columns: [['id', 'Mã tài nguyên'], ['title', 'Tên học liệu'], ['type', 'Loại'], ['topic', 'Chủ đề liên quan'], ['format', 'Tệp'], ['updatedAt', 'Cập nhật'], ['status', 'Trạng thái']],
-    fields: [
-      { key: 'title', label: 'Tên tài nguyên', required: true },
-      { key: 'description', label: 'Mô tả', type: 'textarea' },
-      { key: 'type', label: 'Loại tài nguyên', type: 'select', options: ['Hình ảnh', 'Âm thanh', 'Video', 'Tài liệu', 'Bài tập'] },
-      { key: 'topic', label: 'Chủ đề liên quan', type: 'select', options: expertData.topics.map((topic) => topic.title) },
-      { key: 'format', label: 'Tên tệp / định dạng' },
-      { key: 'status', label: 'Trạng thái', type: 'select', options: ['Bản nháp', 'Đang sử dụng', 'Ẩn'] },
-    ],
-  },
-}
-
-const section = computed(() => route.meta.expertSection)
-const config = computed(() => configs[section.value])
-const isProfile = computed(() => section.value === 'profile')
-const isSettings = computed(() => section.value === 'settings')
-watch(isProfile, async (visible) => {
-  if (!visible) return
+onMounted(async () => {
   // Hiện ngay thông tin của phiên đăng nhập, sau đó làm mới từ /auth/me.
   if (authStore.user) profile.value = mapAccountProfile(authStore.user)
   profileLoading.value = true
   account.loadAvatar(true)
-  studentsSkip.value = 0
   loadStudents()
   try {
     const user = await authService.getCurrentUser()
@@ -130,79 +63,7 @@ watch(isProfile, async (visible) => {
   } finally {
     profileLoading.value = false
   }
-}, { immediate: true })
-const rawRows = computed(() => config.value ? expertData[config.value.collection] : [])
-const filters = computed(() => [...new Set(rawRows.value.map((row) => row.status).filter(Boolean))])
-const filteredRows = computed(() => rawRows.value.filter((row) => {
-  const query = search.value.trim().toLocaleLowerCase('vi')
-  const matchesSearch = !query || Object.values(row).some((value) => String(value).toLocaleLowerCase('vi').includes(query))
-  const matchesStatus = !statusFilter.value || row.status === statusFilter.value
-  const matchesSupportFilter = route.query.status !== 'Cần hỗ trợ' || row.status === 'Cần hỗ trợ'
-  return matchesSearch && matchesStatus && matchesSupportFilter
-}))
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize)))
-const pageRows = computed(() => filteredRows.value.slice((page.value - 1) * pageSize, page.value * pageSize))
-
-watch([search, statusFilter, () => route.query.status], () => { page.value = 1 })
-watch(() => route.query.q, (query) => { search.value = String(query || '') }, { immediate: true })
-watch(() => route.query.create, (create) => {
-  if (create === '1' && config.value?.fields) {
-    openCreate()
-    router.replace({ name: route.name, query: { ...route.query, create: undefined } })
-  }
-}, { immediate: true })
-
-const pageDescription = computed(() => config.value?.description || (
-  isProfile.value ? 'Thông tin chuyên môn hiển thị trong không gian giảng viên.' :
-      isSettings.value ? 'Tùy chỉnh thông báo và trải nghiệm làm việc của bạn.' : ''
-))
-
-function openCreate() {
-  editing.value = null
-  form.value = {}
-  config.value.fields.forEach((field) => {
-    form.value[field.key] = field.type === 'number' ? 0 : field.options?.[0] || ''
-  })
-  if (section.value === 'topics') Object.assign(form.value, { order: expertData.topics.length + 1, words: 0, status: 'Bản nháp' })
-  if (section.value === 'vocabulary') Object.assign(form.value, { order: 1, status: 'Bản nháp' })
-  if (section.value === 'resources') Object.assign(form.value, { format: '', status: 'Bản nháp' })
-  modalOpen.value = true
-}
-
-function openEdit(row) {
-  editing.value = row
-  form.value = { ...row }
-  modalOpen.value = true
-}
-
-function saveRecord() {
-  const missing = config.value.fields.find((field) => field.required && !String(form.value[field.key] || '').trim())
-  if (missing) {
-    notifyExpert(`Vui lòng nhập ${missing.label.toLocaleLowerCase('vi')}.`, 'error')
-    return
-  }
-  try {
-    const updates = { ...form.value }
-    if (section.value === 'topics') updates.createdAt = editing.value?.createdAt || new Date().toISOString().slice(0, 10)
-    if (section.value === 'resources') updates.updatedAt = new Date().toISOString().slice(0, 10)
-    if (editing.value) expertService.update(config.value.collection, editing.value.id, updates)
-    else expertService.create(config.value.collection, updates)
-    modalOpen.value = false
-    notifyExpert(editing.value ? 'Đã cập nhật dữ liệu demo.' : 'Đã thêm dữ liệu demo.')
-  } catch (error) {
-    notifyExpert(error.message || 'Không thể lưu thay đổi.', 'error')
-  }
-}
-
-async function removeRecord(row) {
-  if (!await toast.confirm(`Bạn có chắc muốn xóa “${row.title || row.word || row.name}”?`, { title: 'X\u00e1c nh\u1eadn x\u00f3a', confirmText: 'X\u00f3a', tone: 'danger' })) return
-  try {
-    expertService.remove(config.value.collection, row.id)
-    notifyExpert('Đã xóa khỏi dữ liệu demo.')
-  } catch (error) {
-    notifyExpert(error.message || 'Không thể xóa mục này.', 'error')
-  }
-}
+})
 
 function mapAccountProfile(user) {
   return {
@@ -280,96 +141,11 @@ async function removeProfileImage() {
     notifyExpert(error.message || 'Không thể xóa ảnh đại diện.', 'error')
   }
 }
-
-function saveSettings() {
-  notifyExpert('Đã lưu tùy chọn trong phiên demo.')
-}
-
-function ttsNotice() {
-  notifyExpert('Google Text-to-Speech chưa được kết nối. Cần cấu hình API ở backend trước khi tạo âm thanh.', 'error')
-}
 </script>
 
 <template>
-  <section :class="isProfile ? 'h-full min-h-0 p-4 sm:p-7 lg:p-8' : 'space-y-6 p-4 sm:p-7 lg:p-8'">
-    <div v-if="!isProfile" class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-      <div>
-        <p class="text-sm font-semibold text-blue-600">KidSpeak · Giảng viên</p>
-        <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-800 sm:text-3xl">{{ config?.title || (isProfile ? 'Hồ sơ cá nhân' : 'Cài đặt') }}</h2>
-        <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-500">{{ pageDescription }}</p>
-      </div>
-      <button v-if="config?.action" type="button" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-200" @click="openCreate">
-        <AdminIcon name="plus" :size="17" />{{ config.action }}
-      </button>
-    </div>
-
-    <template v-if="config">
-      <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <label class="flex h-10 w-full items-center gap-2 rounded-xl border border-slate-200 px-3 text-slate-400 sm:max-w-sm">
-            <AdminIcon name="search" :size="17" />
-            <input v-model="search" class="min-w-0 flex-1 text-sm text-slate-700 outline-none placeholder:text-slate-400" :placeholder="section === 'vocabulary' ? 'Tìm từ vựng, chủ đề...' : 'Tìm kiếm...'" aria-label="Tìm trong danh sách" />
-          </label>
-          <div class="flex items-center gap-2">
-            <label class="sr-only" :for="`filter-${section}`">Lọc theo trạng thái</label>
-            <select :id="`filter-${section}`" v-model="statusFilter" class="h-10 min-w-36 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-blue-400">
-              <option value="">Tất cả trạng thái</option>
-              <option v-for="filter in filters" :key="filter" :value="filter">{{ filter }}</option>
-            </select>
-            <span class="hidden text-xs text-slate-400 sm:inline">{{ filteredRows.length }} mục</span>
-          </div>
-        </div>
-
-        <div v-if="pageRows.length" class="overflow-x-auto">
-          <table class="w-full min-w-[920px] text-left text-sm">
-            <thead class="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              <tr><th v-for="column in config.columns" :key="column[0]" class="whitespace-nowrap px-4 py-3">{{ column[1] }}</th><th class="px-4 py-3 text-right">Thao tác</th></tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="row in pageRows" :key="row.id" class="transition hover:bg-slate-50/70">
-                <td v-for="column in config.columns" :key="column[0]" class="max-w-[230px] px-4 py-3.5 text-slate-600">
-                  <template v-if="column[0] === 'name' && row.initials">
-                    <span class="flex items-center gap-2.5"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold" :class="row.color">{{ row.initials }}</span><span class="min-w-0"><span class="block truncate font-semibold text-slate-700">{{ row.name }}</span><span class="block text-[10px] text-slate-400">{{ row.className }}</span></span></span>
-                  </template>
-                  <template v-else-if="column[0] === 'progress'">
-                    <span class="flex min-w-24 items-center gap-2"><span class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span class="block h-full rounded-full bg-blue-500" :style="{ width: `${row.progress}%` }"></span></span><strong class="text-xs text-slate-600">{{ row.progress }}%</strong></span>
-                  </template>
-                  <template v-else-if="column[0] === 'completed'">{{ row.completed }}/{{ row.total }} chủ đề</template>
-                  <template v-else-if="column[0] === 'status'">
-                    <span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold" :class="row.status === 'Cần hỗ trợ' ? 'bg-amber-50 text-amber-700' : row.status === 'Đã xuất bản' || row.status === 'Đang triển khai' || row.status === 'Đang sử dụng' || row.status === 'Đang tiến bộ' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'">{{ row.status }}</span>
-                  </template>
-                  <template v-else><span class="block truncate" :class="column[0] === 'id' ? 'font-mono text-xs text-slate-400' : 'font-medium text-slate-700'">{{ row[column[0]] ?? '—' }}</span></template>
-                </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right">
-                  <div class="flex justify-end gap-1">
-                    <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Xem chi tiết" aria-label="Xem chi tiết" @click="selected = row"><AdminIcon name="eye" :size="16" /></button>
-                    <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" title="Chỉnh sửa" aria-label="Chỉnh sửa" @click="openEdit(row)"><AdminIcon name="edit" :size="16" /></button>
-                    <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Xóa" aria-label="Xóa" @click="removeRecord(row)"><AdminIcon name="delete" :size="16" /></button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div v-else class="flex flex-col items-center px-6 py-14 text-center">
-          <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><AdminIcon name="search" :size="22" /></span>
-          <p class="mt-4 font-semibold text-slate-700">{{ rawRows.length ? 'Không tìm thấy kết quả phù hợp' : 'Chưa có dữ liệu' }}</p>
-          <p class="mt-1 max-w-sm text-sm text-slate-400">{{ rawRows.length ? 'Thử từ khóa hoặc bộ lọc khác.' : 'Dữ liệu sẽ xuất hiện tại đây sau khi được tạo.' }}</p>
-          <button v-if="config.action && !rawRows.length" type="button" class="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" @click="openCreate">{{ config.action }}</button>
-        </div>
-
-        <div v-if="filteredRows.length" class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:px-5">
-          <p class="text-xs text-slate-500">Hiển thị {{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, filteredRows.length) }} trong {{ filteredRows.length }} mục</p>
-          <div class="flex items-center gap-2">
-            <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:cursor-not-allowed disabled:opacity-40" :disabled="page === 1" @click="page--">Trước</button>
-            <span class="text-xs text-slate-500">Trang {{ page }}/{{ pageCount }}</span>
-            <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:cursor-not-allowed disabled:opacity-40" :disabled="page >= pageCount" @click="page++">Sau</button>
-          </div>
-        </div>
-      </div>
-    </template>
-
-    <section v-else-if="isProfile" class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+  <section class="h-full min-h-0 p-4 sm:p-7 lg:p-8">
+    <section class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
       <form class="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" @submit.prevent="saveProfile">
         <h3 class="font-bold text-slate-800">Thông tin tài khoản</h3><p class="mt-1 text-sm text-slate-400">{{ profileLoading ? 'Đang tải thông tin tài khoản…' : 'Thông tin được tải từ tài khoản KidSpeak của bạn.' }}</p>
         <div class="mt-6 grid gap-4 sm:grid-cols-2">
@@ -478,48 +254,5 @@ function ttsNotice() {
         <AppPagination :skip="studentsSkip" :limit="studentsLimit" :total="studentsTotal" :page-size-options="[10, 20, 50]" item-label="học viên" :disabled="studentsLoading" @change="onStudentsPage" />
       </article>
     </section>
-
-    <section v-else-if="isSettings" class="max-w-3xl space-y-5">
-      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <h3 class="font-bold text-slate-800">Thông báo</h3><p class="mt-1 text-sm text-slate-400">Chọn loại cập nhật bạn muốn nhận.</p>
-        <label class="mt-6 flex items-center justify-between gap-4 border-b border-slate-100 pb-4"><span><strong class="block text-sm text-slate-700">Thông báo qua email</strong><small class="mt-1 block text-xs text-slate-400">Nhận tin nhắn và cập nhật học viên.</small></span><input v-model="expertData.settings.emailNotifications" type="checkbox" class="h-4 w-4 accent-blue-600" /></label>
-        <label class="mt-4 flex items-center justify-between gap-4"><span><strong class="block text-sm text-slate-700">Báo cáo hàng tuần</strong><small class="mt-1 block text-xs text-slate-400">Tổng hợp hoạt động của học viên được phân công.</small></span><input v-model="expertData.settings.weeklyReport" type="checkbox" class="h-4 w-4 accent-blue-600" /></label>
-      </article>
-      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <h3 class="font-bold text-slate-800">Quyền riêng tư</h3><p class="mt-1 text-sm text-slate-400">Giới hạn người có thể xem hồ sơ giảng viên.</p>
-        <label class="mt-5 block text-xs font-semibold text-slate-600">Phạm vi hiển thị<select v-model="expertData.settings.profileVisibility" class="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700 outline-none focus:border-blue-400"><option>Học viên được phân công</option><option>Chỉ bản thân tôi</option></select></label>
-        <button type="button" class="mt-5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700" @click="saveSettings">Lưu cài đặt</button>
-      </article>
-      <p class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-800">Các tùy chọn trên chỉ được lưu trong phiên demo. Quyền truy cập phải được xác thực và kiểm tra ở backend.</p>
-    </section>
-
-    <div v-if="modalOpen && config?.fields" class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4" @click.self="modalOpen = false">
-      <form class="my-auto max-h-[min(90dvh,900px)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl" @submit.prevent="saveRecord">
-        <div class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4 sm:px-6"><div><h3 class="font-bold text-slate-800">{{ editing ? 'Chỉnh sửa' : config.action }}</h3><p class="mt-1 text-xs text-slate-400">Thay đổi chỉ áp dụng với dữ liệu demo trong phiên hiện tại.</p></div><button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Đóng" @click="modalOpen = false"><AdminIcon name="close" /></button></div>
-        <div class="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
-          <label v-for="field in config.fields" :key="field.key" class="space-y-1.5 text-xs font-semibold text-slate-600" :class="{ 'sm:col-span-2': field.type === 'textarea' }">
-            {{ field.label }}<span v-if="field.required" class="text-rose-500"> *</span>
-            <textarea v-if="field.type === 'textarea'" v-model="form[field.key]" rows="3" class="w-full rounded-xl border border-slate-200 p-3 text-sm font-normal text-slate-700 outline-none focus:border-blue-400"></textarea>
-            <select v-else-if="field.type === 'select'" v-model="form[field.key]" class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700 outline-none focus:border-blue-400"><option v-for="option in field.options" :key="option" :value="option">{{ option }}</option></select>
-            <input v-else v-model="form[field.key]" :type="field.type || 'text'" :required="field.required" class="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-slate-700 outline-none focus:border-blue-400" />
-          </label>
-          <div v-if="section === 'vocabulary'" class="sm:col-span-2">
-            <div class="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
-              <div class="flex items-start gap-3"><span class="rounded-lg bg-white p-2 text-blue-600"><AdminIcon name="microphone" :size="18" /></span><div class="min-w-0 flex-1"><p class="text-sm font-bold text-slate-700">Âm thanh mẫu</p><p class="mt-1 text-xs leading-5 text-slate-500">Google Text-to-Speech chưa được kết nối. Không có âm thanh giả được tạo trong giao diện.</p></div></div>
-              <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700" @click="ttsNotice">Tạo âm thanh bằng Google TTS</button><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600" @click="notifyExpert('Tải tệp âm thanh cần backend lưu trữ; tính năng chưa được kết nối.', 'error')">Chọn file âm thanh</button></div>
-            </div>
-          </div>
-          <div v-if="section === 'resources'" class="sm:col-span-2"><p class="rounded-xl border border-dashed border-slate-300 p-4 text-xs leading-5 text-slate-500">Tệp chỉ có thể được tải lên khi tích hợp dịch vụ lưu trữ backend. Trường “Tên tệp / định dạng” hiện lưu thông tin mô tả, không tải tệp lên máy chủ.</p></div>
-        </div>
-        <div class="flex justify-end gap-2 border-t border-slate-100 px-5 py-4 sm:px-6"><button type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50" @click="modalOpen = false">Hủy</button><button type="submit" class="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">{{ editing ? 'Lưu thay đổi' : 'Tạo mới' }}</button></div>
-      </form>
-    </div>
-
-    <div v-if="selected" class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4" @click.self="selected = null">
-      <section class="my-auto max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-        <div class="flex items-start justify-between border-b border-slate-100 p-5 sm:p-6"><div><p class="text-xs font-semibold text-blue-600">{{ selected.id }}</p><h3 class="mt-1 text-xl font-bold text-slate-800">{{ selected.name || selected.title || selected.word }}</h3><p v-if="selected.path" class="mt-1 text-sm text-slate-500">{{ selected.path }}</p></div><button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Đóng" @click="selected = null"><AdminIcon name="close" /></button></div>
-        <div class="grid gap-4 p-5 sm:grid-cols-2 sm:p-6"><div v-for="column in config?.columns || []" :key="column[0]" class="rounded-xl bg-slate-50 p-3"><p class="text-[10px] font-semibold uppercase text-slate-400">{{ column[1] }}</p><p class="mt-1 break-words text-sm text-slate-700">{{ selected[column[0]] ?? '—' }}</p></div></div>
-      </section>
-    </div>
   </section>
 </template>

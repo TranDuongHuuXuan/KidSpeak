@@ -30,6 +30,7 @@ export const API_ENDPOINTS = Object.freeze({
   STUDENT_LEARNING_PATHS: '/student/learning-paths',
   STUDENT_EXPERTS: '/student/experts',
   EXPERT_REVIEWS: '/expert/reviews',
+  EXPERT_DASHBOARD: '/expert/dashboard',
   ADMIN_EXPERT_REVIEWS: '/admin/expert-reviews',
   EXPERT_LEARNING_RESOURCES: '/expert/learning-resources',
   ADMIN_RESOURCE_REQUESTS: '/admin/resource-requests',

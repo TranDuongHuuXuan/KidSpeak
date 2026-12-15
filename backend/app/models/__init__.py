@@ -4,8 +4,6 @@
 from app.core.database import Base  # noqa: F401  (must be first)
 
 from app.models.role import Role                                    # noqa: F401
-from app.models.permission import Permission                        # noqa: F401
-from app.models.role_permission import RolePermission              # noqa: F401
 from app.models.user import User                                    # noqa: F401
 from app.models.notification import Notification                    # noqa: F401
 from app.models.student_teacher import StudentTeacher              # noqa: F401
@@ -44,8 +42,6 @@ from app.models import learning_path_hooks  # noqa: F401,E402  (đăng ký hook 
 __all__ = [
     "Base",
     "Role",
-    "Permission",
-    "RolePermission",
     "User",
     "Notification",
     "StudentTeacher",
